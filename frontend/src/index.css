@@ -1,0 +1,17 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: 'Segoe UI', Arial, sans-serif;
+}
+
+:root {
+  --hosch-orange: #F26F21;
+  --hosch-dark: #3A3A3D;
+  --hosch-black: #1C1C1E;
+  --hosch-white: #FFFFFF;
+}
+
+body {
+  background-color: var(--hosch-black);
+}
