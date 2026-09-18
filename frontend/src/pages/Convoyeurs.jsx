@@ -381,6 +381,23 @@ function ConvoyeursList() {
   };
 
   // ======================================================
+  // OUVRIR LES ARCHIVES (rapports déjà enregistrés)
+  // ======================================================
+  const goToArchives = () => {
+    navigate(
+      `/sites/${siteId}/archives${
+        splat ? '/' + splat : ''
+      }`,
+      {
+        state: {
+          siteName,
+          nodeName,
+        },
+      }
+    );
+  };
+
+  // ======================================================
   // RETOUR
   // ======================================================
   const goBack = () => {
@@ -471,10 +488,10 @@ function ConvoyeursList() {
               </h1>
             </div>
 
-            {isAdmin && (
+            <div className="ex-top-actions">
               <button
-                className="add-button"
-                onClick={openAddModal}
+                className="archives-button"
+                onClick={goToArchives}
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -482,16 +499,40 @@ function ConvoyeursList() {
                   height="16"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2"
+                  strokeWidth="1.8"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
-                  <path d="M12 5v14M5 12h14" />
+                  <path d="M9 11H3v10h6z" />
+                  <path d="M21 11h-6v10h6z" />
+                  <path d="M12 3v18" />
+                  <path d="M3 11l9-8 9 8" />
                 </svg>
-
-                Ajouter un convoyeur
+                Archives
               </button>
-            )}
+
+              {isAdmin && (
+                <button
+                  className="add-button"
+                  onClick={openAddModal}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+
+                  Ajouter un convoyeur
+                </button>
+              )}
+            </div>
           </div>
 
           {/* ERREUR */}
@@ -875,6 +916,33 @@ function ConvoyeursList() {
           letter-spacing: -0.5px;
         }
 
+        .ex-top-actions {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+
+        .archives-button {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 12px 20px;
+          background: rgba(255,255,255,0.025);
+          color: #c8c9cb;
+          border: 1px solid rgba(255,255,255,0.1);
+          border-radius: 8px;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all 0.2s ease;
+        }
+
+        .archives-button:hover {
+          color: #F26F21;
+          border-color: rgba(242,111,33,0.35);
+          background: rgba(242,111,33,0.05);
+        }
+
         .add-button {
           display: flex;
           align-items: center;
@@ -1209,6 +1277,17 @@ function ConvoyeursList() {
 
           .ex-title {
             font-size: 22px;
+          }
+
+          .ex-top-actions {
+            width: 100%;
+            flex-wrap: wrap;
+          }
+
+          .archives-button,
+          .add-button {
+            flex: 1;
+            justify-content: center;
           }
 
           .block-card {

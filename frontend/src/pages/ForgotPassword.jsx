@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api from '../api/axios';
 import logo from '../assets/logo.jpeg';
 
 function ForgotPassword() {
@@ -46,8 +46,8 @@ function ForgotPassword() {
 
     const timer = setTimeout(async () => {
       try {
-        const res = await axios.get(
-          `http://localhost:5000/api/auth/email-suggestions?prefix=${encodeURIComponent(prefix)}`
+        const res = await api.get(
+          `/auth/email-suggestions?prefix=${encodeURIComponent(prefix)}`
         );
 
         const emails = res.data.emails || [];
@@ -130,8 +130,8 @@ function ForgotPassword() {
     setLoading(true);
 
     try {
-      const res = await axios.post(
-        'http://localhost:5000/api/auth/forgot-password',
+      const res = await api.post(
+        '/auth/forgot-password',
         {
           email,
         }

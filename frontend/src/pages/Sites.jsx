@@ -283,6 +283,10 @@ function Sites() {
 
         <main className="sites-main">
 
+          {/* ==================================================
+              TOP
+              ================================================== */}
+
           <div className="sites-top">
 
             <div>
@@ -297,11 +301,20 @@ function Sites() {
 
             </div>
 
-            {isAdmin && (
+            {/* ==================================================
+                TOP ACTIONS
+                ================================================== */}
+
+            <div className="sites-top-actions">
+
+              {/* ==================================================
+                  DOCUMENTS
+                  Interface indépendante des sites
+                  ================================================== */}
 
               <button
-                className="add-button"
-                onClick={openAddModal}
+                className="documents-button"
+                onClick={() => navigate('/documents')}
               >
 
                 <svg
@@ -310,21 +323,77 @@ function Sites() {
                   height="16"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2"
+                  strokeWidth="1.8"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
 
-                  <path d="M12 5v14" />
-                  <path d="M5 12h14" />
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+
+                  <polyline points="14 2 14 8 20 8" />
+
+                  <line
+                    x1="8"
+                    y1="13"
+                    x2="16"
+                    y2="13"
+                  />
+
+                  <line
+                    x1="8"
+                    y1="17"
+                    x2="16"
+                    y2="17"
+                  />
+
+                  <line
+                    x1="8"
+                    y1="9"
+                    x2="10"
+                    y2="9"
+                  />
 
                 </svg>
 
-                Ajouter un site
+                Documents
 
               </button>
 
-            )}
+              {/* ==================================================
+                  AJOUTER UN SITE
+                  ================================================== */}
+
+              {isAdmin && (
+
+                <button
+                  className="add-button"
+                  onClick={openAddModal}
+                >
+
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+
+                    <path d="M12 5v14" />
+
+                    <path d="M5 12h14" />
+
+                  </svg>
+
+                  Ajouter un site
+
+                </button>
+
+              )}
+
+            </div>
 
           </div>
 
@@ -686,7 +755,9 @@ function Sites() {
 
         .sites-page {
           min-height: 100vh;
+
           position: relative;
+
           overflow: hidden;
 
           background:
@@ -718,6 +789,7 @@ function Sites() {
 
         .background-grid {
           position: absolute;
+
           inset: 0;
 
           pointer-events: none;
@@ -760,6 +832,7 @@ function Sites() {
 
         .sites-header {
           position: relative;
+
           z-index: 2;
 
           height: 96px;
@@ -767,7 +840,9 @@ function Sites() {
           padding: 0 58px;
 
           display: flex;
+
           align-items: center;
+
           justify-content: space-between;
 
           border-bottom:
@@ -781,12 +856,15 @@ function Sites() {
 
         .brand-area {
           display: flex;
+
           align-items: center;
         }
 
         .hosch-logo {
           width: 126px;
+
           height: auto;
+
           max-height: 60px;
 
           object-fit: contain;
@@ -796,6 +874,7 @@ function Sites() {
 
         .header-right {
           display: flex;
+
           align-items: center;
 
           gap: 20px;
@@ -803,6 +882,7 @@ function Sites() {
 
         .header-title {
           display: flex;
+
           align-items: center;
 
           gap: 12px;
@@ -818,6 +898,7 @@ function Sites() {
 
         .header-title-line {
           width: 30px;
+
           height: 1px;
 
           background: #F26F21;
@@ -825,10 +906,13 @@ function Sites() {
 
         .logout-button {
           width: 38px;
+
           height: 38px;
 
           display: flex;
+
           align-items: center;
+
           justify-content: center;
 
           border:
@@ -922,6 +1006,73 @@ function Sites() {
         }
 
         /* ==================================================
+           TOP ACTIONS
+           ================================================== */
+
+        .sites-top-actions {
+          display: flex;
+
+          align-items: center;
+
+          gap: 10px;
+        }
+
+        /* ==================================================
+           DOCUMENTS BUTTON
+           ================================================== */
+
+        .documents-button {
+          display: flex;
+
+          align-items: center;
+
+          gap: 8px;
+
+          padding:
+            12px
+            20px;
+
+          background:
+            rgba(23,25,29,0.9);
+
+          color: #d5d5d5;
+
+          border:
+            1px solid rgba(255,255,255,0.12);
+
+          border-radius: 8px;
+
+          font-size: 12px;
+
+          font-weight: 800;
+
+          letter-spacing: 0.5px;
+
+          cursor: pointer;
+
+          transition:
+            all 0.2s ease;
+        }
+
+        .documents-button:hover {
+          color: #F26F21;
+
+          border-color:
+            rgba(242,111,33,0.4);
+
+          background:
+            rgba(242,111,33,0.06);
+
+          box-shadow:
+            0 8px 24px
+            rgba(242,111,33,0.08);
+        }
+
+        .documents-button svg {
+          flex-shrink: 0;
+        }
+
+        /* ==================================================
            ADD BUTTON
            ================================================== */
 
@@ -996,11 +1147,13 @@ function Sites() {
 
         .error-message span {
           width: 18px;
+
           height: 18px;
 
           display: flex;
 
           align-items: center;
+
           justify-content: center;
 
           border-radius: 50%;
@@ -1077,9 +1230,6 @@ function Sites() {
 
         /* ==================================================
            IMAGES
-           JORF LASFAR + DAOUI + SAFIEC + TAQA + HOLCIM
-
-           Images plus claires et plus visibles
            ================================================== */
 
         .site-card-jorf::before,
@@ -1100,12 +1250,10 @@ function Sites() {
 
           background-position: center;
 
-          /* Flou très léger */
           filter: blur(0.6px);
 
           transform: scale(1.02);
 
-          /* Image beaucoup plus visible */
           opacity: 0.90;
 
           z-index: 0;
@@ -1117,7 +1265,6 @@ function Sites() {
 
         /* ==================================================
            OVERLAY SOMBRE
-           Plus léger pour laisser apparaître l'image
            ================================================== */
 
         .site-card-jorf::after,
@@ -1160,8 +1307,6 @@ function Sites() {
           transform: scale(1.04);
         }
 
-        /* Overlay encore plus léger au survol */
-
         .site-card-jorf:hover::after,
         .site-card-daoui:hover::after,
         .site-card-safiec:hover::after,
@@ -1194,11 +1339,13 @@ function Sites() {
 
         .site-icon {
           width: 44px;
+
           height: 44px;
 
           display: flex;
 
           align-items: center;
+
           justify-content: center;
 
           color: #F26F21;
@@ -1359,6 +1506,7 @@ function Sites() {
 
         .user-avatar-reference {
           width: 34px;
+
           height: 34px;
 
           flex-shrink: 0;
@@ -1366,6 +1514,7 @@ function Sites() {
           display: flex;
 
           align-items: center;
+
           justify-content: center;
 
           border-radius: 50%;
@@ -1448,6 +1597,7 @@ function Sites() {
           display: flex;
 
           align-items: center;
+
           justify-content: center;
 
           padding: 20px;
@@ -1603,6 +1753,27 @@ function Sites() {
 
           .sites-top {
             padding-left: 0;
+          }
+
+          /* ==================================================
+             TOP ACTIONS MOBILE
+             ================================================== */
+
+          .sites-top-actions {
+            width: 100%;
+
+            display: flex;
+
+            flex-direction: column;
+
+            align-items: stretch;
+          }
+
+          .documents-button,
+          .add-button {
+            width: 100%;
+
+            justify-content: center;
           }
 
           .error-message {

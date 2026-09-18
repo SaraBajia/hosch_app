@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import logo from '../assets/logo.jpeg';
+import api from '../api/axios';
 function EyeIcon({ visible }) {
   if (visible) {
     return (
@@ -78,8 +78,8 @@ function Login() {
     }
     const timer = setTimeout(async () => {
       try {
-        const res = await axios.get(
-          `http://localhost:5000/api/auth/email-suggestions?prefix=${encodeURIComponent(prefix)}`
+        const res = await api.get(
+          `/auth/email-suggestions?prefix=${encodeURIComponent(prefix)}`
         );
         const emails = res.data.emails || [];
         setEmailSuggestions(emails);
@@ -140,8 +140,8 @@ function Login() {
     }
     setLoading(true);
     try {
-      const res = await axios.post(
-        'http://localhost:5000/api/auth/login',
+      const res = await api.post(
+        '/auth/login',
         {
           email,
           password,

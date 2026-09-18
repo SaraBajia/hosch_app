@@ -3,7 +3,7 @@ import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import api from '../api/axios';
 import logo from '../assets/logo.jpeg';
 
-const SERVER_URL = 'http://localhost:5000';
+const SERVER_URL = 'https://hosh-backend.bonto.run';
 
 const TYPE_LABELS = {
   intervention: 'Rapport des interventions',
@@ -17,8 +17,42 @@ function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
 }
 
-// Champ de fichier reutilisable : bouton "+ Ajouter", preview, nom/taille,
-// possibilite de changer le fichier, validation avec message francais.
+// Retourne l'URL complète du fichier.
+// Fonctionne avec une URL relative ou absolue.
+function getFileUrl(url) {
+  if (!url) return '';
+
+  if (
+    url.startsWith('http://') ||
+    url.startsWith('https://')
+  ) {
+    return url;
+  }
+
+  return `${SERVER_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+// Prépare un fichier déjà enregistré en base de données
+// pour pouvoir l'afficher dans le formulaire de modification.
+function createExistingFile(url) {
+  if (!url) return null;
+
+  const cleanUrl = url.split('?')[0];
+  const parts = cleanUrl.split('/');
+  const fileName =
+    decodeURIComponent(parts[parts.length - 1]) ||
+    'Fichier existant';
+
+  return {
+    url,
+    name: fileName,
+    size: null,
+    existing: true,
+  };
+}
+
+// Champ de fichier réutilisable : bouton "+ Ajouter", preview, nom/taille,
+// possibilité de changer le fichier, validation avec message français.
 function FileField({
   label,
   kind,
@@ -35,35 +69,77 @@ function FileField({
   const handleSelect = async (e) => {
     const file = e.target.files[0];
 
+    // Permet de sélectionner à nouveau le même fichier
     e.target.value = '';
 
     if (!file) return;
 
     onError('');
 
-    const localPreview = URL.createObjectURL(file);
+    /*
+     * IMPORTANT :
+     *
+     * On crée un aperçu local uniquement pour les images.
+     *
+     * Pour les vidéos et les PDF, on utilise directement
+     * le fichier enregistré sur le serveur après upload.
+     *
+     * Cela évite les erreurs du type :
+     * ERR_REQUEST_RANGE_NOT_SATISFIABLE
+     * avec les URLs blob: locales.
+     */
+    const localPreview =
+      previewKind === 'image'
+        ? URL.createObjectURL(file)
+        : null;
 
     setUploading(true);
 
     const formData = new FormData();
 
-    formData.append('file', file);
+    /*
+     * IMPORTANT :
+     *
+     * "kind" doit être ajouté AVANT "file".
+     *
+     * Le backend Multer utilise req.body.kind
+     * pendant le traitement du fichier.
+     */
     formData.append('kind', kind);
+    formData.append('file', file);
 
     try {
-      const res = await api.post('/upload', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      });
+      /*
+       * Ne pas définir manuellement Content-Type.
+       *
+       * Axios ajoute automatiquement :
+       * multipart/form-data + boundary
+       */
+      const res = await api.post('/upload', formData);
 
       onUploaded({
         url: res.data.url,
         name: res.data.name,
         size: res.data.size,
         preview: localPreview,
+        existing: false,
       });
     } catch (err) {
+      console.error('Erreur upload :', err);
+
+      console.error(
+        'Réponse serveur :',
+        err?.response?.data
+      );
+
+      /*
+       * Si l'upload échoue et qu'un blob preview
+       * a été créé pour une image, on le libère.
+       */
+      if (localPreview) {
+        URL.revokeObjectURL(localPreview);
+      }
+
       onError(
         err.response?.data?.message ||
           "Erreur lors de l'envoi du fichier."
@@ -75,10 +151,15 @@ function FileField({
 
   return (
     <div className="file-field">
-      <label className="file-label">{label}</label>
+      <label className="file-label">
+        {label}
+      </label>
 
       {!value && !uploading && (
-        <label htmlFor={inputId} className="file-drop">
+        <label
+          htmlFor={inputId}
+          className="file-drop"
+        >
           <input
             id={inputId}
             type="file"
@@ -112,19 +193,36 @@ function FileField({
 
       {value && !uploading && (
         <div className="file-preview">
+
+          {/* ==============================
+              IMAGE
+              ============================== */}
+
           {previewKind === 'image' && (
             <img
-              src={`${SERVER_URL}${value.url}`}
+              src={
+                value.preview ||
+                getFileUrl(value.url)
+              }
               alt={label}
             />
           )}
 
+          {/* ==============================
+              VIDEO
+              ============================== */}
+
           {previewKind === 'video' && (
             <video
-              src={`${SERVER_URL}${value.url}`}
+              src={getFileUrl(value.url)}
               controls
+              preload="metadata"
             />
           )}
+
+          {/* ==============================
+              PDF
+              ============================== */}
 
           {previewKind === 'pdf' && (
             <div className="file-pdf">
@@ -199,8 +297,19 @@ function RapportForm() {
   const branchPath =
     location.state?.branchPath || '';
 
+  // Rapport transmis depuis Archives lorsqu'on clique
+  // sur "Modifier le rapport".
+  const editingRapport =
+    location.state?.editRapport || null;
+
+  const isEditing =
+    Boolean(editingRapport?.id);
+
   // Le dernier élément du branchPath correspond
   // au block / sous-block actuel.
+  //
+  // En mode modification, si branchPath n'est pas transmis,
+  // on utilise directement branch_id du rapport existant.
   const branchId = branchPath
     ? Number(
         branchPath
@@ -208,7 +317,12 @@ function RapportForm() {
           .filter(Boolean)
           .pop()
       )
-    : null;
+    : (
+        editingRapport?.branch_id !== null &&
+        editingRapport?.branch_id !== undefined
+      )
+      ? Number(editingRapport.branch_id)
+      : null;
 
   const isPdfType =
     type === 'controle' ||
@@ -217,27 +331,67 @@ function RapportForm() {
   const label =
     TYPE_LABELS[type] || 'Rapport';
 
-  const [form, setForm] = useState({
-    date_rapport: '',
-    convoyeur_nom: convoyeurNom,
-    contact_nom: '',
-    contact_fonction: '',
-    contact_numero: '',
-    intervention_texte: '',
-    remarque: '',
-  });
+  // ======================================================
+  // INFORMATIONS DU FORMULAIRE
+  // ======================================================
+
+  const [form, setForm] = useState(() => ({
+    date_rapport:
+      editingRapport?.date_rapport
+        ? String(editingRapport.date_rapport).slice(0, 10)
+        : '',
+
+    convoyeur_nom:
+      editingRapport?.convoyeur_nom ||
+      convoyeurNom,
+
+    contact_nom:
+      editingRapport?.contact_nom || '',
+
+    contact_fonction:
+      editingRapport?.contact_fonction || '',
+
+    contact_numero:
+      editingRapport?.contact_numero || '',
+
+    intervention_texte:
+      editingRapport?.intervention_texte || '',
+
+    remarque:
+      editingRapport?.remarque || '',
+  }));
+
+  // ======================================================
+  // FICHIERS EXISTANTS / NOUVEAUX
+  // ======================================================
 
   const [autorisation, setAutorisation] =
-    useState(null);
+    useState(() =>
+      createExistingFile(
+        editingRapport?.autorisation_image_url
+      )
+    );
 
   const [photo, setPhoto] =
-    useState(null);
+    useState(() =>
+      createExistingFile(
+        editingRapport?.photo_url
+      )
+    );
 
   const [video, setVideo] =
-    useState(null);
+    useState(() =>
+      createExistingFile(
+        editingRapport?.video_url
+      )
+    );
 
   const [pdf, setPdf] =
-    useState(null);
+    useState(() =>
+      createExistingFile(
+        editingRapport?.pdf_url
+      )
+    );
 
   const [error, setError] =
     useState('');
@@ -252,6 +406,10 @@ function RapportForm() {
     localStorage.getItem('user') || '{}'
   );
 
+  // ======================================================
+  // MODIFICATION DES CHAMPS
+  // ======================================================
+
   const handleChange = (e) => {
     setForm((prev) => ({
       ...prev,
@@ -259,8 +417,29 @@ function RapportForm() {
     }));
   };
 
-  // Retour vers le menu des rapports du convoyeur
+  // ======================================================
+  // RETOUR
+  // ======================================================
+
   const goBack = () => {
+    // Si on est arrivé depuis Archives,
+    // Annuler retourne vers les archives du convoyeur.
+    if (isEditing) {
+      navigate(
+        `/sites/${siteId}/archives/${convoyeurId}`,
+        {
+          state: {
+            siteName,
+            nodeName,
+            convoyeurNom,
+          },
+        }
+      );
+
+      return;
+    }
+
+    // Comportement normal pour la création d'un rapport.
     navigate(
       `/sites/${siteId}/convoyeur/${convoyeurId}/reports`,
       {
@@ -275,10 +454,18 @@ function RapportForm() {
     );
   };
 
+  // ======================================================
+  // ENREGISTREMENT / MODIFICATION
+  // ======================================================
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     setError('');
+
+    // ----------------------------------------------------
+    // VALIDATION
+    // ----------------------------------------------------
 
     if (!form.date_rapport) {
       setError('La date est obligatoire.');
@@ -323,7 +510,7 @@ function RapportForm() {
     setSaving(true);
 
     try {
-      await api.post('/rapports', {
+      const payload = {
         societe_id: Number(siteId),
 
         branch_id: branchId,
@@ -366,7 +553,45 @@ function RapportForm() {
           isPdfType
             ? pdf?.url || null
             : null,
-      });
+      };
+
+      // ==================================================
+      // MODE MODIFICATION
+      // ==================================================
+
+      if (isEditing) {
+        await api.put(
+          `/rapports/${editingRapport.id}`,
+          payload
+        );
+
+        setSuccess(true);
+
+        setTimeout(() => {
+          navigate(
+            `/sites/${siteId}/archives/${convoyeurId}`,
+            {
+              state: {
+                siteName,
+                nodeName,
+                convoyeurNom:
+                  form.convoyeur_nom,
+              },
+            }
+          );
+        }, 1600);
+
+        return;
+      }
+
+      // ==================================================
+      // MODE CRÉATION
+      // ==================================================
+
+      await api.post(
+        '/rapports',
+        payload
+      );
 
       setSuccess(true);
 
@@ -387,12 +612,20 @@ function RapportForm() {
     } catch (err) {
       setError(
         err.response?.data?.message ||
-          "Erreur lors de l'enregistrement du rapport."
+          (
+            isEditing
+              ? "Erreur lors de la modification du rapport."
+              : "Erreur lors de l'enregistrement du rapport."
+          )
       );
     } finally {
       setSaving(false);
     }
   };
+
+  // ======================================================
+  // LOGOUT
+  // ======================================================
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -444,6 +677,7 @@ function RapportForm() {
 
       <div className="rf-content-aligner">
         <main className="rf-main">
+
           <button
             className="back-link"
             onClick={goBack}
@@ -475,7 +709,11 @@ function RapportForm() {
             {success && (
               <div className="success-message">
                 <span>✓</span>
-                Rapport enregistré avec succès.
+
+                {isEditing
+                  ? 'Rapport modifié avec succès.'
+                  : 'Rapport enregistré avec succès.'}
+
                 Redirection...
               </div>
             )}
@@ -485,11 +723,13 @@ function RapportForm() {
                 onSubmit={handleSubmit}
                 autoComplete="off"
               >
+
                 <p className="section-title">
                   Informations du convoyeur
                 </p>
 
                 <div className="form-row">
+
                   <div className="form-group">
                     <label htmlFor="date_rapport">
                       DATE
@@ -518,14 +758,17 @@ function RapportForm() {
                       placeholder="Ex: D31"
                     />
                   </div>
+
                 </div>
 
                 <div className="contact-section">
+
                   <label className="contact-main-label">
                     CONTACT
                   </label>
 
                   <div className="contact-fields">
+
                     <div className="form-group contact-group">
                       <label htmlFor="contact_nom">
                         NOM
@@ -574,6 +817,7 @@ function RapportForm() {
                         placeholder="Numéro"
                       />
                     </div>
+
                   </div>
                 </div>
 
@@ -582,6 +826,7 @@ function RapportForm() {
                 </p>
 
                 <div className="form-group">
+
                   <label htmlFor="intervention_texte">
                     L'INTERVENTION
                   </label>
@@ -596,9 +841,11 @@ function RapportForm() {
                     onChange={handleChange}
                     placeholder="Décrivez l'intervention..."
                   />
+
                 </div>
 
                 <div className="form-group">
+
                   <label htmlFor="remarque">
                     REMARQUE
                   </label>
@@ -611,6 +858,7 @@ function RapportForm() {
                     onChange={handleChange}
                     placeholder="Remarques éventuelles..."
                   />
+
                 </div>
 
                 <p className="section-title">
@@ -618,6 +866,7 @@ function RapportForm() {
                 </p>
 
                 <div className="files-grid">
+
                   <FileField
                     label="AUTORISATION DE TRAVAIL"
                     kind="autorisation"
@@ -659,9 +908,11 @@ function RapportForm() {
                       onError={setError}
                     />
                   )}
+
                 </div>
 
                 <div className="rf-actions">
+
                   <button
                     type="button"
                     className="rf-cancel"
@@ -676,18 +927,31 @@ function RapportForm() {
                     disabled={saving}
                   >
                     {saving
-                      ? 'ENREGISTREMENT...'
-                      : 'ENREGISTRER'}
+                      ? (
+                        isEditing
+                          ? 'MODIFICATION...'
+                          : 'ENREGISTREMENT...'
+                      )
+                      : (
+                        isEditing
+                          ? 'MODIFIER'
+                          : 'ENREGISTRER'
+                      )}
                   </button>
+
                 </div>
+
               </form>
             )}
+
           </div>
         </main>
       </div>
 
       <div className="user-info-block-reference">
+
         <div className="user-avatar-reference">
+
           <svg
             viewBox="0 0 24 24"
             width="20"
@@ -706,9 +970,11 @@ function RapportForm() {
 
             <path d="M5 20c.7-3.2 3.1-5 7-5s6.3 1.8 7 5" />
           </svg>
+
         </div>
 
         <div className="user-details-reference">
+
           <span className="user-name">
             {user.nom}
           </span>
@@ -718,7 +984,9 @@ function RapportForm() {
               ? 'Administrateur'
               : 'Technicien'}
           </span>
+
         </div>
+
       </div>
 
       <footer className="rf-footer">
@@ -726,15 +994,26 @@ function RapportForm() {
       </footer>
 
       <style>{`
-        * { box-sizing: border-box; }
+        * {
+          box-sizing: border-box;
+        }
 
         .rf-page {
           min-height: 100vh;
           position: relative;
           overflow: hidden;
           background:
-            radial-gradient(circle at 50% 15%, rgba(242,111,33,0.05), transparent 32%),
-            linear-gradient(135deg, #090a0c 0%, #0d0f12 45%, #08090b 100%);
+            radial-gradient(
+              circle at 50% 15%,
+              rgba(242,111,33,0.05),
+              transparent 32%
+            ),
+            linear-gradient(
+              135deg,
+              #090a0c 0%,
+              #0d0f12 45%,
+              #08090b 100%
+            );
           color: #f1f1f1;
           font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         }
@@ -745,11 +1024,30 @@ function RapportForm() {
           pointer-events: none;
           opacity: 0.4;
           background-image:
-            linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px);
+            linear-gradient(
+              rgba(255,255,255,0.045) 1px,
+              transparent 1px
+            ),
+            linear-gradient(
+              90deg,
+              rgba(255,255,255,0.045) 1px,
+              transparent 1px
+            );
           background-size: 42px 42px;
-          mask-image: linear-gradient(to bottom, black 0%, black 40%, transparent 100%);
-          -webkit-mask-image: linear-gradient(to bottom, black 0%, black 40%, transparent 100%);
+          mask-image:
+            linear-gradient(
+              to bottom,
+              black 0%,
+              black 40%,
+              transparent 100%
+            );
+          -webkit-mask-image:
+            linear-gradient(
+              to bottom,
+              black 0%,
+              black 40%,
+              transparent 100%
+            );
         }
 
         .rf-header {
@@ -867,10 +1165,17 @@ function RapportForm() {
         .rf-card {
           position: relative;
           padding: 32px 36px 30px;
-          background: linear-gradient(145deg, rgba(23,25,29,0.97), rgba(14,16,19,0.97));
+          background:
+            linear-gradient(
+              145deg,
+              rgba(23,25,29,0.97),
+              rgba(14,16,19,0.97)
+            );
           border: 1px solid rgba(255,255,255,0.075);
           border-radius: 10px;
-          box-shadow: 0 28px 80px rgba(0,0,0,0.48), 0 0 0 1px rgba(255,255,255,0.015);
+          box-shadow:
+            0 28px 80px rgba(0,0,0,0.48),
+            0 0 0 1px rgba(255,255,255,0.015);
         }
 
         .card-top-line {
@@ -879,7 +1184,13 @@ function RapportForm() {
           left: 32px;
           right: 32px;
           height: 2px;
-          background: linear-gradient(90deg, transparent, #F26F21, transparent);
+          background:
+            linear-gradient(
+              90deg,
+              transparent,
+              #F26F21,
+              transparent
+            );
           opacity: 0.9;
         }
 
@@ -982,13 +1293,16 @@ function RapportForm() {
           background: #101216;
           color: #ededed;
           font-size: 13px;
-          transition: border-color 0.2s ease, box-shadow 0.2s ease;
+          transition:
+            border-color 0.2s ease,
+            box-shadow 0.2s ease;
         }
 
         .form-group input:focus,
         .form-group textarea:focus {
           border-color: rgba(242,111,33,0.7);
-          box-shadow: 0 0 0 3px rgba(242,111,33,0.07);
+          box-shadow:
+            0 0 0 3px rgba(242,111,33,0.07);
         }
 
         .form-group input::placeholder,
@@ -1053,7 +1367,11 @@ function RapportForm() {
 
         .files-grid {
           display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+          grid-template-columns:
+            repeat(
+              auto-fit,
+              minmax(190px, 1fr)
+            );
           gap: 16px;
           margin-bottom: 8px;
         }
@@ -1206,7 +1524,8 @@ function RapportForm() {
 
         .rf-submit:hover:not(:disabled) {
           background: #ff7b2e;
-          box-shadow: 0 8px 24px rgba(242,111,33,0.18);
+          box-shadow:
+            0 8px 24px rgba(242,111,33,0.18);
         }
 
         .rf-submit:disabled {
@@ -1275,6 +1594,7 @@ function RapportForm() {
         }
 
         @media (max-width: 700px) {
+
           .rf-header {
             height: 82px;
             padding: 0 20px;
