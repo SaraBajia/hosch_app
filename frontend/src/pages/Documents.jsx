@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import logo from '../assets/logo.jpeg';
 import api from '../api/axios';
 
-const SERVER_URL = 'https://hosh-backend.bonto.run';
+const SERVER_URL = 'http://localhost:5000';
 
 function Documents() {
   const navigate = useNavigate();
@@ -11,6 +11,7 @@ function Documents() {
 
   const [documents, setDocuments] = useState([]);
   const [dragActive, setDragActive] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
 
   const [loadingDocuments, setLoadingDocuments] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -238,6 +239,29 @@ function Documents() {
     handleFiles(
       e.dataTransfer.files
     );
+  };
+
+  // ============================================================
+  // RECHERCHE / FILTRE
+  // ============================================================
+
+  const normalizeText = (text) =>
+    String(text || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+
+  const normalizedSearch = normalizeText(searchTerm);
+
+  const filteredDocuments = normalizedSearch
+    ? documents.filter((document) =>
+        normalizeText(document.nom).includes(normalizedSearch)
+      )
+    : documents;
+
+  const clearSearch = () => {
+    setSearchTerm('');
   };
 
   // ============================================================
@@ -598,13 +622,82 @@ function Documents() {
 
               {loadingDocuments
                 ? 'Chargement...'
-                : `${documents.length} document${
-                    documents.length > 1
-                      ? 's'
-                      : ''
-                  }`}
+                : normalizedSearch
+                  ? `${filteredDocuments.length} / ${documents.length} document${
+                      documents.length > 1
+                        ? 's'
+                        : ''
+                    }`
+                  : `${documents.length} document${
+                      documents.length > 1
+                        ? 's'
+                        : ''
+                    }`}
 
             </span>
+
+          </div>
+
+          {/* ==================================================
+              RECHERCHE
+          ================================================== */}
+
+          <div className="search-bar">
+
+            <svg
+              className="search-icon"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="M21 21l-4.3-4.3" />
+            </svg>
+
+            <input
+              type="text"
+              className="search-input"
+              placeholder="Rechercher un fichier ou une image..."
+              value={searchTerm}
+              onChange={(e) =>
+                setSearchTerm(e.target.value)
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  clearSearch();
+                }
+              }}
+              autoComplete="off"
+              spellCheck={false}
+            />
+
+            {searchTerm && (
+              <button
+                type="button"
+                className="search-clear-button"
+                onClick={clearSearch}
+                title="Effacer la recherche"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M18 6L6 18" />
+                  <path d="M6 6l12 12" />
+                </svg>
+              </button>
+            )}
 
           </div>
 
@@ -648,11 +741,39 @@ function Documents() {
 
             </div>
 
+          ) : filteredDocuments.length === 0 ? (
+
+            <div className="empty-documents">
+
+              <div className="empty-documents-icon">
+
+                <svg
+                  viewBox="0 0 24 24"
+                  width="30"
+                  height="30"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M21 21l-4.3-4.3" />
+                </svg>
+
+              </div>
+
+              <div>
+                Aucun résultat pour « {searchTerm} ».
+              </div>
+
+            </div>
+
           ) : (
 
             <div className="files-list existing-files-list">
 
-              {documents.map(
+              {filteredDocuments.map(
                 (document) => (
 
                   <div
@@ -1485,6 +1606,102 @@ function Documents() {
         .delete-document-button:disabled {
           opacity: 0.5;
           cursor: wait;
+        }
+
+        /* ==================================================
+           SEARCH
+        ================================================== */
+
+        .search-bar {
+          position: relative;
+
+          display: flex;
+          align-items: center;
+
+          margin-top: 14px;
+        }
+
+        .search-icon {
+          position: absolute;
+          left: 14px;
+
+          color: #6d7076;
+
+          pointer-events: none;
+        }
+
+        .search-input {
+          width: 100%;
+          height: 44px;
+
+          padding: 0 42px 0 40px;
+
+          border:
+            1px solid rgba(255,255,255,0.08);
+
+          border-radius: 8px;
+
+          background:
+            rgba(17,19,23,0.8);
+
+          color: #e9e9e9;
+
+          font-size: 12px;
+          font-family: inherit;
+
+          outline: none;
+
+          transition:
+            all 0.2s ease;
+        }
+
+        .search-input::placeholder {
+          color: #55585d;
+        }
+
+        .search-input:focus {
+          border-color:
+            rgba(242,111,33,0.5);
+
+          box-shadow:
+            0 0 0 3px
+            rgba(242,111,33,0.08);
+        }
+
+        .search-clear-button {
+          position: absolute;
+          right: 8px;
+
+          width: 28px;
+          height: 28px;
+
+          display: flex;
+          align-items: center;
+          justify-content: center;
+
+          border:
+            1px solid rgba(255,255,255,0.08);
+
+          border-radius: 6px;
+
+          background: transparent;
+
+          color: #85878b;
+
+          cursor: pointer;
+
+          transition:
+            all 0.2s ease;
+        }
+
+        .search-clear-button:hover {
+          color: #e88989;
+
+          border-color:
+            rgba(220,70,70,0.3);
+
+          background:
+            rgba(220,70,70,0.06);
         }
 
         /* ==================================================
