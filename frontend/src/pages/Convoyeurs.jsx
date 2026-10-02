@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import api from '../api/axios';
 import logo from '../assets/logo.jpeg';
+import ImageUploadField from '../components/ImageUploadField';
+import { uploadImage, getImageUrl } from '../utils/imageUpload';
 
 // ConvoyeursList affiche les convoyeurs rattaches a un node terminal
 // (societe_id + branch_id).
@@ -58,6 +60,13 @@ function ConvoyeursList() {
     useState('');
 
   const [adding, setAdding] = useState(false);
+
+  // Image de fond du convoyeur (ajout / modification)
+  const [newConvoyeurImageFile, setNewConvoyeurImageFile] =
+    useState(null);
+
+  const [removeConvoyeurImage, setRemoveConvoyeurImage] =
+    useState(false);
 
   // NOUVEAU : convoyeur en cours de modification
   // (null = on est en mode "ajout")
@@ -202,6 +211,8 @@ function ConvoyeursList() {
   const openAddModal = () => {
     setEditingConvoyeur(null);
     setNewConvoyeurName('');
+    setNewConvoyeurImageFile(null);
+    setRemoveConvoyeurImage(false);
     setError('');
     setShowModal(true);
   };
@@ -212,6 +223,8 @@ function ConvoyeursList() {
   const openEditModal = (convoyeur) => {
     setEditingConvoyeur(convoyeur);
     setNewConvoyeurName(convoyeur.nom || '');
+    setNewConvoyeurImageFile(null);
+    setRemoveConvoyeurImage(false);
     setError('');
     setShowModal(true);
   };
@@ -226,6 +239,8 @@ function ConvoyeursList() {
     setShowModal(false);
     setEditingConvoyeur(null);
     setNewConvoyeurName('');
+    setNewConvoyeurImageFile(null);
+    setRemoveConvoyeurImage(false);
     setError('');
   };
 
@@ -244,6 +259,26 @@ function ConvoyeursList() {
 
     try {
       // --------------------------------------------------
+      // IMAGE DE FOND
+      // - nouvelle image choisie => upload
+      // - image retiree          => null
+      // - sinon                  => image actuelle conservee
+      // --------------------------------------------------
+      let imageUrl = editingConvoyeur
+        ? (editingConvoyeur.image_url || null)
+        : null;
+
+      if (removeConvoyeurImage) {
+        imageUrl = null;
+      }
+
+      if (newConvoyeurImageFile) {
+        imageUrl = await uploadImage(
+          newConvoyeurImageFile
+        );
+      }
+
+      // --------------------------------------------------
       // MODIFICATION
       // --------------------------------------------------
       if (editingConvoyeur) {
@@ -257,6 +292,7 @@ function ConvoyeursList() {
             qr_code_url:
               editingConvoyeur.qr_code_url ||
               null,
+            image_url: imageUrl,
           }
         );
 
@@ -283,12 +319,15 @@ function ConvoyeursList() {
             : null,
 
           nom: newConvoyeurName.trim(),
+          image_url: imageUrl,
         });
 
         await fetchConvoyeurs();
       }
 
       setNewConvoyeurName('');
+      setNewConvoyeurImageFile(null);
+      setRemoveConvoyeurImage(false);
       setEditingConvoyeur(null);
       setShowModal(false);
     } catch (err) {
@@ -554,8 +593,27 @@ function ConvoyeursList() {
                 (convoyeur) => (
                   <div
                     key={convoyeur.id}
-                    className="block-card"
+                    className={`block-card ${
+                      convoyeur.image_url
+                        ? 'block-card-has-image'
+                        : ''
+                    }`}
                   >
+                    {/* IMAGE — ARRIÈRE-PLAN DE TOUTE LA CARTE */}
+                    {convoyeur.image_url && (
+                      <div className="block-image-container">
+                        <img
+                          src={getImageUrl(
+                            convoyeur.image_url
+                          )}
+                          alt={convoyeur.nom}
+                          className="block-image"
+                        />
+
+                        <div className="block-image-overlay"></div>
+                      </div>
+                    )}
+
                     <div
                       className="block-card-content"
                       onClick={() =>
@@ -719,6 +777,13 @@ function ConvoyeursList() {
               Sous : {nodeName}
             </p>
 
+            {error && (
+              <div className="error-message">
+                <span>!</span>
+                {error}
+              </div>
+            )}
+
             <form
               onSubmit={
                 handleAddConvoyeur
@@ -737,6 +802,30 @@ function ConvoyeursList() {
                 placeholder="Nom du convoyeur (ex: D31)"
                 autoFocus
                 autoComplete="off"
+              />
+
+              {/* IMAGE DE FOND DE LA CARTE */}
+              <ImageUploadField
+                file={newConvoyeurImageFile}
+                currentUrl={
+                  removeConvoyeurImage
+                    ? ''
+                    : editingConvoyeur?.image_url
+                    ? getImageUrl(
+                        editingConvoyeur.image_url
+                      )
+                    : ''
+                }
+                onChange={(file) => {
+                  setNewConvoyeurImageFile(file);
+                  setRemoveConvoyeurImage(false);
+                }}
+                onRemove={() => {
+                  setNewConvoyeurImageFile(null);
+                  setRemoveConvoyeurImage(true);
+                }}
+                onError={setError}
+                disabled={adding}
               />
 
               <div className="modal-actions">
@@ -1020,8 +1109,61 @@ function ConvoyeursList() {
           box-shadow: 0 12px 30px rgba(0,0,0,0.35);
         }
 
+        /* IMAGE DE FOND — COUVRE TOUTE LA CARTE
+           (meme rendu que les blocks : flou 0.6px, opacite 0.90, voile sombre) */
+        .block-image-container {
+          position: absolute;
+          inset: 0;
+          z-index: 0;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+        }
+
+        .block-image {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: center;
+          display: block;
+          opacity: 0.90;
+          filter: blur(0.6px);
+          transform: scale(1.01);
+          transition: transform 0.35s ease, opacity 0.35s ease;
+        }
+
+        .block-image-overlay {
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(to bottom, rgba(7,9,11,0.22), rgba(7,9,11,0.48));
+          transition: background 0.35s ease;
+        }
+
+        .block-card:hover .block-image {
+          transform: scale(1.04);
+          opacity: 0.96;
+        }
+
+        .block-card:hover .block-image-overlay {
+          background: linear-gradient(to bottom, rgba(7,9,11,0.16), rgba(7,9,11,0.40));
+        }
+
+        .block-card-has-image .block-icon {
+          background: rgba(10,11,13,0.65);
+          backdrop-filter: blur(4px);
+        }
+
+        .block-card-has-image h3 {
+          text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+        }
+
+        .block-card-has-image .block-arrow {
+          color: #85878b;
+        }
+
         .block-card-content {
           position: relative;
+          z-index: 1;
           padding: 28px 24px 20px;
           cursor: pointer;
         }
@@ -1063,9 +1205,16 @@ function ConvoyeursList() {
 
         /* NOUVEAU : ACTIONS MODIFIER / SUPPRIMER */
         .card-actions {
+          position: relative;
+          z-index: 3;
           display: flex;
           gap: 8px;
           padding: 0 24px 20px;
+        }
+
+        .block-card-has-image .card-action {
+          background: rgba(10,11,13,0.52);
+          backdrop-filter: blur(5px);
         }
 
         .card-action {
@@ -1202,6 +1351,10 @@ function ConvoyeursList() {
 
         .modal-box input:focus {
           border-color: rgba(242,111,33,0.7);
+        }
+
+        .modal-box .error-message {
+          margin-left: 0;
         }
 
         .modal-actions {

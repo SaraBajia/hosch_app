@@ -186,7 +186,7 @@ function Archives() {
   }, [rapports, typeFilter, monthFilter, search]);
 
   // ======================================================
-  // NOUVEAU : MODIFIER UN RAPPORT
+  // MODIFIER UN RAPPORT
   // ======================================================
   const handleEditRapport = (rapport) => {
     if (!rapport) return;
@@ -395,7 +395,7 @@ function Archives() {
             </div>
 
             {/* ==================================================
-                NOUVEAU : FILTRE PAR MOIS
+                FILTRE PAR MOIS
                 ================================================== */}
             <div className="month-filter">
               <select
@@ -639,11 +639,24 @@ function Archives() {
                 </span>
               </div>
 
-              {(selectedRapport.autorisation_image_url ||
+              {/* ==================================================
+                  DOCUMENTS ET MÉDIAS
+                  ================================================== */}
+              {(
+                selectedRapport.autorisation_image_url ||
                 selectedRapport.photo_url ||
+                (
+                  Array.isArray(
+                    selectedRapport.photos
+                  ) &&
+                  selectedRapport.photos.length > 0
+                ) ||
                 selectedRapport.video_url ||
-                selectedRapport.pdf_url) && (
+                selectedRapport.pdf_url
+              ) && (
                 <div className="detail-files">
+
+                  {/* AUTORISATION */}
                   {selectedRapport.autorisation_image_url && (
                     <a
                       className="detail-file"
@@ -657,19 +670,58 @@ function Archives() {
                     </a>
                   )}
 
-                  {selectedRapport.photo_url && (
-                    <a
-                      className="detail-file"
-                      href={getFileUrl(
-                        selectedRapport.photo_url
-                      )}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Photo
-                    </a>
-                  )}
+                  {/* PHOTOS */}
+                  {Array.isArray(
+                    selectedRapport.photos
+                  ) &&
+                    selectedRapport.photos.length > 0 ? (
+                      selectedRapport.photos.map(
+                        (photo, index) => {
+                          const photoUrl =
+                            typeof photo === 'string'
+                              ? photo
+                              : photo?.photo_url;
 
+                          if (!photoUrl) return null;
+
+                          return (
+                            <a
+                              key={
+                                photo?.id ||
+                                `${selectedRapport.id}-${index}`
+                              }
+                              className="detail-file"
+                              href={getFileUrl(
+                                photoUrl
+                              )}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Photo {index + 1}
+                            </a>
+                          );
+                        }
+                      )
+                    ) : (
+                      /*
+                       * Compatibilité avec les anciens rapports
+                       * qui possèdent uniquement photo_url.
+                       */
+                      selectedRapport.photo_url && (
+                        <a
+                          className="detail-file"
+                          href={getFileUrl(
+                            selectedRapport.photo_url
+                          )}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Photo
+                        </a>
+                      )
+                    )}
+
+                  {/* VIDÉO */}
                   {selectedRapport.video_url && (
                     <a
                       className="detail-file"
@@ -683,6 +735,7 @@ function Archives() {
                     </a>
                   )}
 
+                  {/* PDF */}
                   {selectedRapport.pdf_url && (
                     <a
                       className="detail-file"
@@ -695,6 +748,7 @@ function Archives() {
                       PDF
                     </a>
                   )}
+
                 </div>
               )}
             </div>
@@ -702,7 +756,7 @@ function Archives() {
             <div className="modal-actions">
 
               {/* ==================================================
-                  NOUVEAU : MODIFIER LE RAPPORT
+                  MODIFIER LE RAPPORT
                   ================================================== */}
               <button
                 className="modal-edit"
@@ -958,10 +1012,6 @@ function Archives() {
           background: #F26F21;
           border-color: #F26F21;
         }
-
-        /* ==================================================
-           NOUVEAU : FILTRE PAR MOIS
-           ================================================== */
 
         .month-filter {
           position: relative;
@@ -1346,10 +1396,6 @@ function Archives() {
           color: #f1f1f1;
         }
 
-        /* ==================================================
-           NOUVEAU : BOUTON MODIFIER
-           ================================================== */
-
         .modal-edit {
           background: rgba(242,111,33,0.1);
           color: #F26F21;
@@ -1427,7 +1473,6 @@ function Archives() {
             padding: 8px 14px 8px 8px;
           }
 
-          /* NOUVEAU : responsive month filter */
           .month-filter {
             width: 100%;
             max-width: 340px;

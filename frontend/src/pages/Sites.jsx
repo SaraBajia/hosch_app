@@ -7,6 +7,8 @@ import daouiImage from '../assets/daoui.jpeg';
 import safiecImage from '../assets/safiec.jpeg';
 import taqaImage from '../assets/taqa.jpeg';
 import holcimImage from '../assets/holcim.jpeg';
+import ImageUploadField from '../components/ImageUploadField';
+import { uploadImage, getImageUrl } from '../utils/imageUpload';
 
 function Sites() {
   const navigate = useNavigate();
@@ -18,6 +20,8 @@ function Sites() {
   const [newSiteName, setNewSiteName] = useState('');
   const [adding, setAdding] = useState(false);
   const [editingSite, setEditingSite] = useState(null);
+  const [newSiteImageFile, setNewSiteImageFile] = useState(null);
+  const [removeSiteImage, setRemoveSiteImage] = useState(false);
 
   const user = JSON.parse(
     localStorage.getItem('user') ||
@@ -103,6 +107,8 @@ function Sites() {
   const openAddModal = () => {
     setEditingSite(null);
     setNewSiteName('');
+    setNewSiteImageFile(null);
+    setRemoveSiteImage(false);
     setError('');
     setShowModal(true);
   };
@@ -114,6 +120,8 @@ function Sites() {
   const openEditModal = (site) => {
     setEditingSite(site);
     setNewSiteName(site.nom || '');
+    setNewSiteImageFile(null);
+    setRemoveSiteImage(false);
     setError('');
     setShowModal(true);
   };
@@ -128,6 +136,8 @@ function Sites() {
     setShowModal(false);
     setEditingSite(null);
     setNewSiteName('');
+    setNewSiteImageFile(null);
+    setRemoveSiteImage(false);
     setError('');
   };
 
@@ -144,22 +154,41 @@ function Sites() {
     setError('');
 
     try {
+      // IMAGE DE FOND
+      // - nouvelle image choisie  => upload
+      // - image retiree           => null
+      // - sinon                   => image actuelle conservee
+      let imageUrl = editingSite
+        ? (editingSite.logo_url || null)
+        : null;
+
+      if (removeSiteImage) {
+        imageUrl = null;
+      }
+
+      if (newSiteImageFile) {
+        imageUrl = await uploadImage(newSiteImageFile);
+      }
+
       // MODIFICATION
       if (editingSite) {
         await api.put(`/societes/${editingSite.id}`, {
           nom: newSiteName.trim(),
-          logo_url: editingSite.logo_url || null
+          logo_url: imageUrl
         });
       }
 
       // AJOUT
       else {
         await api.post('/societes', {
-          nom: newSiteName.trim()
+          nom: newSiteName.trim(),
+          logo_url: imageUrl
         });
       }
 
       setNewSiteName('');
+      setNewSiteImageFile(null);
+      setRemoveSiteImage(false);
       setEditingSite(null);
       setShowModal(false);
 
@@ -447,12 +476,21 @@ function Sites() {
                 const isHolcim =
                   siteName === 'HOLCIM';
 
+                // Image ajoutee par l'utilisateur (prioritaire)
+                const customImage = site.logo_url
+                  ? getImageUrl(site.logo_url)
+                  : '';
+
                 return (
 
                   <div
                     key={site.id}
 
                     className={`site-card ${
+                      customImage
+                        ? 'site-card-custom'
+                        : ''
+                    } ${
                       isJorfLasfar
                         ? 'site-card-jorf'
                         : isDaoui
@@ -467,7 +505,12 @@ function Sites() {
                     }`}
 
                     style={
-                      isJorfLasfar
+                      customImage
+                        ? {
+                            '--site-background-image':
+                              `url("${customImage}")`
+                          }
+                        : isJorfLasfar
                         ? {
                             '--site-background-image':
                               `url(${jorfLasfarImage})`
@@ -686,6 +729,13 @@ function Sites() {
 
             </h2>
 
+            {error && (
+              <div className="error-message">
+                <span>!</span>
+                {error}
+              </div>
+            )}
+
             <form onSubmit={handleAddSite}>
 
               <input
@@ -700,6 +750,29 @@ function Sites() {
 
                 autoFocus
                 autoComplete="off"
+              />
+
+              {/* IMAGE DE FOND DE LA CARTE */}
+
+              <ImageUploadField
+                file={newSiteImageFile}
+                currentUrl={
+                  removeSiteImage
+                    ? ''
+                    : editingSite?.logo_url
+                    ? getImageUrl(editingSite.logo_url)
+                    : ''
+                }
+                onChange={(file) => {
+                  setNewSiteImageFile(file);
+                  setRemoveSiteImage(false);
+                }}
+                onRemove={() => {
+                  setNewSiteImageFile(null);
+                  setRemoveSiteImage(true);
+                }}
+                onError={setError}
+                disabled={adding}
               />
 
               <div className="modal-actions">
@@ -1236,7 +1309,8 @@ function Sites() {
         .site-card-daoui::before,
         .site-card-safiec::before,
         .site-card-taqa::before,
-        .site-card-holcim::before {
+        .site-card-holcim::before,
+        .site-card-custom::before {
           content: "";
 
           position: absolute;
@@ -1271,7 +1345,8 @@ function Sites() {
         .site-card-daoui::after,
         .site-card-safiec::after,
         .site-card-taqa::after,
-        .site-card-holcim::after {
+        .site-card-holcim::after,
+        .site-card-custom::after {
           content: "";
 
           position: absolute;
@@ -1301,7 +1376,8 @@ function Sites() {
         .site-card-daoui:hover::before,
         .site-card-safiec:hover::before,
         .site-card-taqa:hover::before,
-        .site-card-holcim:hover::before {
+        .site-card-holcim:hover::before,
+        .site-card-custom:hover::before {
           opacity: 0.96;
 
           transform: scale(1.04);
@@ -1311,7 +1387,8 @@ function Sites() {
         .site-card-daoui:hover::after,
         .site-card-safiec:hover::after,
         .site-card-taqa:hover::after,
-        .site-card-holcim:hover::after {
+        .site-card-holcim:hover::after,
+        .site-card-custom:hover::after {
           background:
             linear-gradient(
               145deg,
@@ -1665,6 +1742,10 @@ function Sites() {
         .modal-box input:focus {
           border-color:
             rgba(242,111,33,0.7);
+        }
+
+        .modal-box .error-message {
+          margin-left: 0;
         }
 
         .modal-actions {

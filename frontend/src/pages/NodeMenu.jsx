@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import api from '../api/axios';
 import logo from '../assets/logo.jpeg';
+import ImageUploadField from '../components/ImageUploadField';
+import { uploadImage } from '../utils/imageUpload';
 function NodeMenu() {
   const navigate = useNavigate();
   const { siteId, '*': splat } = useParams();
@@ -40,6 +42,7 @@ function NodeMenu() {
   const [showMenu, setShowMenu] = useState(true);
   const [showAddBlock, setShowAddBlock] = useState(false);
   const [newBlockName, setNewBlockName] = useState('');
+  const [newBlockImageFile, setNewBlockImageFile] = useState(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   // ============================================================
@@ -222,11 +225,13 @@ function NodeMenu() {
   const openAddBlock = () => {
     setError('');
     setNewBlockName('');
+    setNewBlockImageFile(null);
     setShowMenu(false);
     setShowAddBlock(true);
   };
   const closeAddBlock = () => {
     setNewBlockName('');
+    setNewBlockImageFile(null);
     setError('');
     setShowAddBlock(false);
     setShowMenu(true);
@@ -239,14 +244,20 @@ function NodeMenu() {
     setAdding(true);
     setError('');
     try {
+      // Image de fond (optionnelle)
+      const imageUrl = newBlockImageFile
+        ? await uploadImage(newBlockImageFile)
+        : null;
       await api.post('/branches', {
         societe_id: Number(siteId),
         parent_branch_id: currentBranchId
           ? Number(currentBranchId)
           : null,
         nom: newBlockName.trim(),
+        image_url: imageUrl,
       });
       setNewBlockName('');
+      setNewBlockImageFile(null);
       setShowAddBlock(false);
       // Après création, afficher les enfants du node actuel.
       navigate(
@@ -764,6 +775,15 @@ function NodeMenu() {
                 placeholder="Nom du block (ex: PORT)"
                 autoFocus
                 autoComplete="off"
+              />
+              {/* IMAGE DE FOND DE LA CARTE */}
+              <ImageUploadField
+                file={newBlockImageFile}
+                currentUrl=""
+                onChange={setNewBlockImageFile}
+                onRemove={() => setNewBlockImageFile(null)}
+                onError={setError}
+                disabled={adding}
               />
               <div className="modal-actions">
                 <button
@@ -1287,6 +1307,10 @@ function NodeMenu() {
           border-color:
             rgba(242,111,33,0.7);
         }
+        .modal-box .error-message {
+          margin-left: 0;
+        }
+
         .modal-actions {
           display: flex;
           gap: 10px;

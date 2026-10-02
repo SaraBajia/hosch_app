@@ -372,12 +372,58 @@ function RapportForm() {
       )
     );
 
-  const [photo, setPhoto] =
-    useState(() =>
-      createExistingFile(
-        editingRapport?.photo_url
-      )
-    );
+  /*
+   * PHOTOS
+   *
+   * Au départ :
+   * - s'il existe déjà des photos, on les affiche
+   * - une case vide est ajoutée à la fin
+   * - s'il n'existe aucune photo, une seule case vide apparaît
+   *
+   * Lorsqu'une case vide reçoit une photo,
+   * une nouvelle case vide apparaît automatiquement.
+   */
+  const [photos, setPhotos] = useState(() => {
+    const existingPhotos =
+      editingRapport?.photos || [];
+
+    const result = existingPhotos
+      .map((photo) => {
+        if (!photo) return null;
+
+        if (typeof photo === 'string') {
+          return createExistingFile(photo);
+        }
+
+        return createExistingFile(
+          photo.photo_url
+        );
+      })
+      .filter(Boolean);
+
+    /*
+     * Compatibilité avec les anciens rapports
+     * qui possèdent uniquement photo_url.
+     */
+    if (
+      result.length === 0 &&
+      editingRapport?.photo_url
+    ) {
+      result.push(
+        createExistingFile(
+          editingRapport.photo_url
+        )
+      );
+    }
+
+    /*
+     * Toujours garder une case vide à la fin
+     * pour permettre d'ajouter une nouvelle photo.
+     */
+    result.push(null);
+
+    return result;
+  });
 
   const [video, setVideo] =
     useState(() =>
@@ -415,6 +461,32 @@ function RapportForm() {
       ...prev,
       [e.target.name]: e.target.value,
     }));
+  };
+
+  // ======================================================
+  // AJOUT DYNAMIQUE DES PHOTOS
+  // ======================================================
+
+  const handlePhotoUploaded = (index, file) => {
+    setPhotos((prev) => {
+      const updated = [...prev];
+
+      updated[index] = file;
+
+      /*
+       * Si l'utilisateur vient de remplir
+       * la dernière case vide, on crée
+       * automatiquement une nouvelle case.
+       */
+      if (
+        index === prev.length - 1 &&
+        file
+      ) {
+        updated.push(null);
+      }
+
+      return updated;
+    });
   };
 
   // ======================================================
@@ -510,6 +582,16 @@ function RapportForm() {
     setSaving(true);
 
     try {
+      /*
+       * On récupère uniquement les photos qui
+       * possèdent réellement une URL.
+       *
+       * La dernière case vide n'est donc pas envoyée.
+       */
+      const selectedPhotos = photos.filter(
+        (photo) => photo?.url
+      );
+
       const payload = {
         societe_id: Number(siteId),
 
@@ -543,8 +625,23 @@ function RapportForm() {
         autorisation_image_url:
           autorisation?.url || null,
 
+        /*
+         * On garde photo_url pour la compatibilité
+         * avec les anciens rapports.
+         *
+         * La première photo devient la photo principale.
+         */
         photo_url:
-          photo?.url || null,
+          selectedPhotos[0]?.url || null,
+
+        /*
+         * Toutes les photos sont maintenant
+         * enregistrées dans rapport_photos.
+         */
+        photos:
+          selectedPhotos.map(
+            (photo) => photo.url
+          ),
 
         video_url:
           video?.url || null,
@@ -865,6 +962,10 @@ function RapportForm() {
                   Documents et médias
                 </p>
 
+                {/* ==============================
+                    AUTORISATION / PDF / VIDÉO
+                    ============================== */}
+
                 <div className="files-grid">
 
                   <FileField
@@ -874,26 +975,6 @@ function RapportForm() {
                     previewKind="image"
                     value={autorisation}
                     onUploaded={setAutorisation}
-                    onError={setError}
-                  />
-
-                  <FileField
-                    label="PHOTO"
-                    kind="photo"
-                    accept="image/jpeg,image/jpg,image/png,image/webp"
-                    previewKind="image"
-                    value={photo}
-                    onUploaded={setPhoto}
-                    onError={setError}
-                  />
-
-                  <FileField
-                    label="VIDÉO"
-                    kind="video"
-                    accept="video/mp4,video/webm,video/quicktime"
-                    previewKind="video"
-                    value={video}
-                    onUploaded={setVideo}
                     onError={setError}
                   />
 
@@ -908,6 +989,42 @@ function RapportForm() {
                       onError={setError}
                     />
                   )}
+
+                  <FileField
+                    label="VIDÉO"
+                    kind="video"
+                    accept="video/mp4,video/webm,video/quicktime"
+                    previewKind="video"
+                    value={video}
+                    onUploaded={setVideo}
+                    onError={setError}
+                  />
+
+                </div>
+
+                {/* ==============================
+                    PHOTOS
+                    ============================== */}
+
+                <div className="files-grid">
+
+                  {photos.map((photo, index) => (
+                    <FileField
+                      key={index}
+                      label={`PHOTO ${index + 1}`}
+                      kind="photo"
+                      accept="image/jpeg,image/jpg,image/png,image/webp"
+                      previewKind="image"
+                      value={photo}
+                      onUploaded={(file) =>
+                        handlePhotoUploaded(
+                          index,
+                          file
+                        )
+                      }
+                      onError={setError}
+                    />
+                  ))}
 
                 </div>
 
