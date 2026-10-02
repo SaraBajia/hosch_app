@@ -43,6 +43,10 @@ function NodeMenu() {
   const [showAddBlock, setShowAddBlock] = useState(false);
   const [newBlockName, setNewBlockName] = useState('');
   const [newBlockImageFile, setNewBlockImageFile] = useState(null);
+  const [showAddConvoyeur, setShowAddConvoyeur] = useState(false);
+  const [newConvoyeurName, setNewConvoyeurName] = useState('');
+  const [newConvoyeurImageFile, setNewConvoyeurImageFile] =
+    useState(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   // ============================================================
@@ -285,6 +289,73 @@ function NodeMenu() {
     }
   };
   // ============================================================
+  // AJOUTER UN CONVOYEUR (nom + image, directement ici)
+  // ============================================================
+  const openAddConvoyeur = () => {
+    setError('');
+    setNewConvoyeurName('');
+    setNewConvoyeurImageFile(null);
+    setShowMenu(false);
+    setShowAddConvoyeur(true);
+  };
+  const closeAddConvoyeur = () => {
+    setNewConvoyeurName('');
+    setNewConvoyeurImageFile(null);
+    setError('');
+    setShowAddConvoyeur(false);
+    setShowMenu(true);
+  };
+  const handleAddConvoyeur = async (e) => {
+    e.preventDefault();
+    if (!newConvoyeurName.trim()) {
+      return;
+    }
+    setAdding(true);
+    setError('');
+    try {
+      // Image de fond (optionnelle)
+      const imageUrl = newConvoyeurImageFile
+        ? await uploadImage(newConvoyeurImageFile)
+        : null;
+      await api.post('/convoyeurs', {
+        societe_id: Number(siteId),
+        // null si le node actuel est le site lui-meme,
+        // sinon ID du block / sous-block actuel.
+        branch_id: currentBranchId
+          ? Number(currentBranchId)
+          : null,
+        nom: newConvoyeurName.trim(),
+        image_url: imageUrl,
+      });
+      setNewConvoyeurName('');
+      setNewConvoyeurImageFile(null);
+      setShowAddConvoyeur(false);
+      // Après création, afficher les convoyeurs du node actuel.
+      navigate(
+        `/sites/${siteId}/convoyeurs${
+          splat ? '/' + splat : ''
+        }`,
+        {
+          state: {
+            siteName,
+            nodeName,
+          },
+        }
+      );
+    } catch (err) {
+      console.error(
+        'Erreur ajout convoyeur :',
+        err
+      );
+      setError(
+        err.response?.data?.message ||
+        "Erreur lors de l'ajout du convoyeur."
+      );
+    } finally {
+      setAdding(false);
+    }
+  };
+  // ============================================================
   // AFFICHER LES BLOCKS
   // ============================================================
   const goToBlocksList = () => {
@@ -479,7 +550,7 @@ function NodeMenu() {
       {/* ======================================================
           MENU PRINCIPAL
       ====================================================== */}
-      {showMenu && !showAddBlock && (
+      {showMenu && !showAddBlock && !showAddConvoyeur && (
         <div
           className="modal-overlay"
           onClick={closeMenu}
@@ -625,7 +696,7 @@ function NodeMenu() {
                     {isAdmin && (
                       <button
                         className="action-option"
-                        onClick={goToAddConvoyeur}
+                        onClick={openAddConvoyeur}
                       >
                         <div className="action-option-icon">
                           <svg
@@ -790,6 +861,88 @@ function NodeMenu() {
                   type="button"
                   className="modal-cancel"
                   onClick={closeAddBlock}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="modal-confirm"
+                  disabled={adding}
+                >
+                  {adding
+                    ? 'Ajout...'
+                    : 'Ajouter'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* ======================================================
+          MODAL AJOUTER UN CONVOYEUR
+      ====================================================== */}
+      {showAddConvoyeur && isAdmin && (
+        <div
+          className="modal-overlay"
+          onClick={closeAddConvoyeur}
+        >
+          <div
+            className="modal-box"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="add-modal-header">
+              <div>
+                <span className="action-modal-label">
+                  NOUVEAU CONVOYEUR
+                </span>
+                <h2>
+                  Ajouter un convoyeur
+                </h2>
+              </div>
+              <button
+                className="modal-close"
+                onClick={closeAddConvoyeur}
+                aria-label="Fermer"
+              >
+                ×
+              </button>
+            </div>
+            <p className="modal-context">
+              {nodeName
+                ? `Sous : ${nodeName}`
+                : 'Nouveau convoyeur'}
+            </p>
+            {error && (
+              <div className="error-message">
+                <span>!</span>
+                {error}
+              </div>
+            )}
+            <form onSubmit={handleAddConvoyeur}>
+              <input
+                type="text"
+                value={newConvoyeurName}
+                onChange={(e) =>
+                  setNewConvoyeurName(e.target.value)
+                }
+                placeholder="Nom du convoyeur (ex: D31)"
+                autoFocus
+                autoComplete="off"
+              />
+              {/* IMAGE DE FOND DE LA CARTE */}
+              <ImageUploadField
+                file={newConvoyeurImageFile}
+                currentUrl=""
+                onChange={setNewConvoyeurImageFile}
+                onRemove={() => setNewConvoyeurImageFile(null)}
+                onError={setError}
+                disabled={adding}
+              />
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="modal-cancel"
+                  onClick={closeAddConvoyeur}
                 >
                   Annuler
                 </button>
