@@ -42,7 +42,7 @@ function Archives() {
   const [typeFilter, setTypeFilter] = useState('');
 
   // ======================================================
-  // NOUVEAU : FILTRE PAR MOIS
+  // FILTRE PAR MOIS
   // ======================================================
   const [monthFilter, setMonthFilter] = useState('');
 
@@ -53,7 +53,7 @@ function Archives() {
   const isAdmin = user.role === 'admin';
 
   // ======================================================
-  // CHARGER LE NOM DU NODE (si non fourni)
+  // CHARGER LE NOM DU NODE
   // ======================================================
   const fetchNodeInfo = async () => {
     try {
@@ -65,6 +65,7 @@ function Archives() {
         const site = sites.find(
           (s) => String(s.id) === String(siteId)
         );
+
         if (site) {
           currentSiteName = site.nom;
           setSiteName(site.nom);
@@ -73,7 +74,10 @@ function Archives() {
 
       if (branchId) {
         const res = await api.get(`/branches/${branchId}`);
-        if (res.data?.nom) setNodeName(res.data.nom);
+
+        if (res.data?.nom) {
+          setNodeName(res.data.nom);
+        }
       } else if (!nodeName) {
         setNodeName(currentSiteName || '');
       }
@@ -94,9 +98,13 @@ function Archives() {
       url += `&branch_id=${branchId ? branchId : 'null'}`;
 
       const res = await api.get(url);
-      setRapports(Array.isArray(res.data) ? res.data : []);
+
+      setRapports(
+        Array.isArray(res.data) ? res.data : []
+      );
     } catch (err) {
       console.error('Erreur chargement rapports :', err);
+
       setError(
         err.response?.data?.message ||
           'Impossible de charger les archives.'
@@ -112,15 +120,19 @@ function Archives() {
   }, [siteId, branchId]);
 
   // ======================================================
-  // NOUVEAU : LISTE DES MOIS DISPONIBLES
+  // LISTE DES MOIS DISPONIBLES
   // ======================================================
   const monthOptions = useMemo(() => {
     const months = [
       ...new Set(
         rapports
           .filter((rapport) => rapport.date_rapport)
-          .map((rapport) => String(rapport.date_rapport).slice(0, 7))
-          .filter((month) => /^\d{4}-\d{2}$/.test(month))
+          .map((rapport) =>
+            String(rapport.date_rapport).slice(0, 7)
+          )
+          .filter((month) =>
+            /^\d{4}-\d{2}$/.test(month)
+          )
       ),
     ];
 
@@ -128,7 +140,7 @@ function Archives() {
   }, [rapports]);
 
   // ======================================================
-  // NOUVEAU : AFFICHAGE DU MOIS
+  // AFFICHAGE DU MOIS
   // ======================================================
   const formatMonth = (value) => {
     if (!value) return '';
@@ -152,18 +164,17 @@ function Archives() {
   };
 
   // ======================================================
-  // FILTRAGE CLIENT (recherche + type + mois)
+  // FILTRAGE CLIENT
   // ======================================================
   const filteredRapports = useMemo(() => {
     let list = rapports;
 
     if (typeFilter) {
-      list = list.filter((r) => r.type === typeFilter);
+      list = list.filter(
+        (r) => r.type === typeFilter
+      );
     }
 
-    // ====================================================
-    // NOUVEAU : FILTRER PAR MOIS
-    // ====================================================
     if (monthFilter) {
       list = list.filter((r) => {
         const reportMonth = String(
@@ -178,7 +189,9 @@ function Archives() {
 
     if (term) {
       list = list.filter((r) =>
-        (r.convoyeur_nom || '').toLowerCase().includes(term)
+        (r.convoyeur_nom || '')
+          .toLowerCase()
+          .includes(term)
       );
     }
 
@@ -197,6 +210,7 @@ function Archives() {
         state: {
           siteName,
           nodeName,
+          archivePath: splat || '',
           editRapport: rapport,
         },
       }
@@ -204,7 +218,7 @@ function Archives() {
   };
 
   // ======================================================
-  // SUPPRIMER UN RAPPORT (admin)
+  // SUPPRIMER UN RAPPORT
   // ======================================================
   const handleDelete = async (rapport) => {
     if (!isAdmin) return;
@@ -223,12 +237,17 @@ function Archives() {
       await api.delete(`/rapports/${rapport.id}`);
 
       setRapports((prev) =>
-        prev.filter((item) => item.id !== rapport.id)
+        prev.filter(
+          (item) => item.id !== rapport.id
+        )
       );
 
       setSelectedRapport(null);
     } catch (err) {
-      console.error('Erreur suppression rapport :', err);
+      console.error(
+        'Erreur suppression rapport :',
+        err
+      );
 
       setError(
         err.response?.data?.message ||
@@ -244,8 +263,15 @@ function Archives() {
   // ======================================================
   const goBack = () => {
     navigate(
-      `/sites/${siteId}/convoyeurs${splat ? '/' + splat : ''}`,
-      { state: { siteName, nodeName } }
+      `/sites/${siteId}/convoyeurs${
+        splat ? '/' + splat : ''
+      }`,
+      {
+        state: {
+          siteName,
+          nodeName,
+        },
+      }
     );
   };
 
@@ -272,9 +298,41 @@ function Archives() {
       api.defaults?.baseURL ||
       'https://hosh-backend.bonto.run/api';
 
-    const serverBase = apiBase.replace(/\/api\/?$/, '');
+    const serverBase = apiBase.replace(
+      /\/api\/?$/,
+      ''
+    );
 
     return `${serverBase}${url}`;
+  };
+
+  // ======================================================
+  // PHOTOS D'UN RAPPORT
+  // Retourne toutes les photos du rapport.
+  // Compatible avec les anciens rapports.
+  // ======================================================
+  const getReportPhotos = (rapport) => {
+    if (!rapport) return [];
+
+    const fromTable = Array.isArray(rapport.photos)
+      ? rapport.photos
+          .map((photo) =>
+            typeof photo === 'string'
+              ? photo
+              : photo?.photo_url
+          )
+          .filter(Boolean)
+      : [];
+
+    if (fromTable.length > 0) {
+      return fromTable;
+    }
+
+    // Compatibilité avec les anciens rapports
+    // qui possèdent uniquement photo_url.
+    return rapport.photo_url
+      ? [rapport.photo_url]
+      : [];
   };
 
   // ======================================================
@@ -284,7 +342,9 @@ function Archives() {
     if (!value) return '—';
 
     try {
-      return new Date(value).toLocaleDateString('fr-FR');
+      return new Date(value).toLocaleDateString(
+        'fr-FR'
+      );
     } catch {
       return value;
     }
@@ -294,7 +354,9 @@ function Archives() {
     if (!value) return '—';
 
     try {
-      return new Date(value).toLocaleString('fr-FR');
+      return new Date(value).toLocaleString(
+        'fr-FR'
+      );
     } catch {
       return value;
     }
@@ -344,7 +406,10 @@ function Archives() {
 
       <div className="ar-content-aligner">
         <main className="ar-main">
-          <button className="back-link" onClick={goBack}>
+          <button
+            className="back-link"
+            onClick={goBack}
+          >
             ← Retour à {nodeName || 'ce niveau'}
           </button>
 
@@ -355,7 +420,8 @@ function Archives() {
               </p>
 
               <h1 className="ar-title">
-                Archives des rapports — {nodeName || '...'}
+                Archives des rapports —{' '}
+                {nodeName || '...'}
               </h1>
             </div>
           </div>
@@ -373,7 +439,11 @@ function Archives() {
                 strokeLinecap="round"
                 strokeLinejoin="round"
               >
-                <circle cx="11" cy="11" r="7" />
+                <circle
+                  cx="11"
+                  cy="11"
+                  r="7"
+                />
                 <path d="m20 20-4-4" />
               </svg>
 
@@ -381,22 +451,24 @@ function Archives() {
                 type="text"
                 placeholder="Rechercher par convoyeur..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) =>
+                  setSearch(e.target.value)
+                }
               />
 
               {search && (
                 <button
                   className="clear-search"
-                  onClick={() => setSearch('')}
+                  onClick={() =>
+                    setSearch('')
+                  }
                 >
                   ×
                 </button>
               )}
             </div>
 
-            {/* ==================================================
-                FILTRE PAR MOIS
-                ================================================== */}
+            {/* FILTRE PAR MOIS */}
             <div className="month-filter">
               <select
                 value={monthFilter}
@@ -404,10 +476,15 @@ function Archives() {
                   setMonthFilter(e.target.value)
                 }
               >
-                <option value="">Tous les mois</option>
+                <option value="">
+                  Tous les mois
+                </option>
 
                 {monthOptions.map((month) => (
-                  <option key={month} value={month}>
+                  <option
+                    key={month}
+                    value={month}
+                  >
                     {formatMonth(month)}
                   </option>
                 ))}
@@ -435,7 +512,9 @@ function Archives() {
 
           <p className="ar-count">
             {filteredRapports.length} rapport
-            {filteredRapports.length !== 1 ? 's' : ''}
+            {filteredRapports.length !== 1
+              ? 's'
+              : ''}
           </p>
 
           {error && (
@@ -451,63 +530,69 @@ function Archives() {
             </p>
           ) : (
             <div className="ar-list">
-              {filteredRapports.map((rapport) => (
-                <div
-                  key={rapport.id}
-                  className="ar-row"
-                  onClick={() =>
-                    setSelectedRapport(rapport)
-                  }
-                >
-                  <span
-                    className={`ar-type-badge ar-type-${rapport.type}`}
+              {filteredRapports.map(
+                (rapport) => (
+                  <div
+                    key={rapport.id}
+                    className="ar-row"
+                    onClick={() =>
+                      setSelectedRapport(
+                        rapport
+                      )
+                    }
                   >
-                    {TYPE_LABELS[rapport.type] ||
-                      rapport.type}
-                  </span>
-
-                  <div className="ar-row-main">
-                    <span className="ar-row-convoyeur">
-                      {rapport.convoyeur_nom ||
-                        'Convoyeur non précisé'}
-
-                      {rapport.convoyeur_prenom
-                        ? ` ${rapport.convoyeur_prenom}`
-                        : ''}
+                    <span
+                      className={`ar-type-badge ar-type-${rapport.type}`}
+                    >
+                      {TYPE_LABELS[
+                        rapport.type
+                      ] || rapport.type}
                     </span>
 
-                    <span className="ar-row-snippet">
-                      {rapport.intervention_texte ||
-                        'Aucune description.'}
+                    <div className="ar-row-main">
+                      <span className="ar-row-convoyeur">
+                        {rapport.convoyeur_nom ||
+                          'Convoyeur non précisé'}
+
+                        {rapport.convoyeur_prenom
+                          ? ` ${rapport.convoyeur_prenom}`
+                          : ''}
+                      </span>
+
+                      <span className="ar-row-snippet">
+                        {rapport.intervention_texte ||
+                          'Aucune description.'}
+                      </span>
+                    </div>
+
+                    <div className="ar-row-dates">
+                      <span className="ar-row-date">
+                        {formatDate(
+                          rapport.date_rapport
+                        )}
+                      </span>
+
+                      <span className="ar-row-added">
+                        Ajouté le{' '}
+                        {formatDateTime(
+                          rapport.created_at
+                        )}
+                      </span>
+                    </div>
+
+                    <span className="ar-row-arrow">
+                      →
                     </span>
                   </div>
-
-                  <div className="ar-row-dates">
-                    <span className="ar-row-date">
-                      {formatDate(
-                        rapport.date_rapport
-                      )}
-                    </span>
-
-                    <span className="ar-row-added">
-                      Ajouté le{' '}
-                      {formatDateTime(
-                        rapport.created_at
-                      )}
-                    </span>
-                  </div>
-
-                  <span className="ar-row-arrow">
-                    →
-                  </span>
-                </div>
-              ))}
+                )
+              )}
 
               {filteredRapports.length === 0 &&
                 !loading && (
                   <div className="empty-state">
                     <p>
-                      Aucun rapport archivé pour ce niveau.
+                      Aucun rapport archivé pour ce
+                      niveau.
                     </p>
                   </div>
                 )}
@@ -528,7 +613,11 @@ function Archives() {
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <circle cx="12" cy="8" r="3.5" />
+            <circle
+              cx="12"
+              cy="8"
+              r="3.5"
+            />
             <path d="M5 20c.7-3.2 3.1-5 7-5s6.3 1.8 7 5" />
           </svg>
         </div>
@@ -552,7 +641,7 @@ function Archives() {
 
       {/* ==================================================
           MODAL DETAIL RAPPORT
-      ================================================== */}
+          ================================================== */}
       {selectedRapport && (
         <div
           className="modal-overlay"
@@ -635,22 +724,66 @@ function Archives() {
                 </span>
 
                 <span className="detail-value">
-                  {selectedRapport.remarque || '—'}
+                  {selectedRapport.remarque ||
+                    '—'}
                 </span>
               </div>
+
+              {/* ==================================================
+                  GALERIE PHOTOS
+                  ================================================== */}
+              {getReportPhotos(
+                selectedRapport
+              ).length > 0 && (
+                <div className="detail-row">
+                  <span className="detail-label">
+                    PHOTOS (
+                    {
+                      getReportPhotos(
+                        selectedRapport
+                      ).length
+                    }
+                    )
+                  </span>
+
+                  <div className="photo-gallery">
+                    {getReportPhotos(
+                      selectedRapport
+                    ).map(
+                      (photoUrl, index) => (
+                        <a
+                          key={`${selectedRapport.id}-${index}`}
+                          className="photo-thumb"
+                          href={getFileUrl(
+                            photoUrl
+                          )}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={`Photo ${
+                            index + 1
+                          }`}
+                        >
+                          <img
+                            src={getFileUrl(
+                              photoUrl
+                            )}
+                            alt={`Photo ${
+                              index + 1
+                            }`}
+                            loading="lazy"
+                          />
+                        </a>
+                      )
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* ==================================================
                   DOCUMENTS ET MÉDIAS
                   ================================================== */}
               {(
                 selectedRapport.autorisation_image_url ||
-                selectedRapport.photo_url ||
-                (
-                  Array.isArray(
-                    selectedRapport.photos
-                  ) &&
-                  selectedRapport.photos.length > 0
-                ) ||
                 selectedRapport.video_url ||
                 selectedRapport.pdf_url
               ) && (
@@ -669,57 +802,6 @@ function Archives() {
                       Autorisation de travail
                     </a>
                   )}
-
-                  {/* PHOTOS */}
-                  {Array.isArray(
-                    selectedRapport.photos
-                  ) &&
-                    selectedRapport.photos.length > 0 ? (
-                      selectedRapport.photos.map(
-                        (photo, index) => {
-                          const photoUrl =
-                            typeof photo === 'string'
-                              ? photo
-                              : photo?.photo_url;
-
-                          if (!photoUrl) return null;
-
-                          return (
-                            <a
-                              key={
-                                photo?.id ||
-                                `${selectedRapport.id}-${index}`
-                              }
-                              className="detail-file"
-                              href={getFileUrl(
-                                photoUrl
-                              )}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              Photo {index + 1}
-                            </a>
-                          );
-                        }
-                      )
-                    ) : (
-                      /*
-                       * Compatibilité avec les anciens rapports
-                       * qui possèdent uniquement photo_url.
-                       */
-                      selectedRapport.photo_url && (
-                        <a
-                          className="detail-file"
-                          href={getFileUrl(
-                            selectedRapport.photo_url
-                          )}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Photo
-                        </a>
-                      )
-                    )}
 
                   {/* VIDÉO */}
                   {selectedRapport.video_url && (
@@ -755,13 +837,13 @@ function Archives() {
 
             <div className="modal-actions">
 
-              {/* ==================================================
-                  MODIFIER LE RAPPORT
-                  ================================================== */}
+              {/* MODIFIER LE RAPPORT */}
               <button
                 className="modal-edit"
                 onClick={() =>
-                  handleEditRapport(selectedRapport)
+                  handleEditRapport(
+                    selectedRapport
+                  )
                 }
               >
                 Modifier le rapport
@@ -780,7 +862,9 @@ function Archives() {
                 <button
                   className="modal-delete"
                   onClick={() =>
-                    handleDelete(selectedRapport)
+                    handleDelete(
+                      selectedRapport
+                    )
                   }
                   disabled={deleting}
                 >
@@ -1320,9 +1404,13 @@ function Archives() {
           cursor: pointer;
         }
 
-        .modal-header { position: relative; }
+        .modal-header {
+          position: relative;
+        }
 
-        .modal-body { padding: 22px 24px; }
+        .modal-body {
+          padding: 22px 24px;
+        }
 
         .detail-row {
           display: flex;
@@ -1343,6 +1431,39 @@ function Archives() {
           font-size: 13px;
           line-height: 1.5;
           white-space: pre-wrap;
+        }
+
+        /* ==================================================
+           NOUVEAU : GALERIE PHOTOS
+           ================================================== */
+        .photo-gallery {
+          display: grid;
+          grid-template-columns: repeat(
+            auto-fill,
+            minmax(110px, 1fr)
+          );
+          gap: 8px;
+        }
+
+        .photo-thumb {
+          display: block;
+          aspect-ratio: 4 / 3;
+          overflow: hidden;
+          border: 1px solid rgba(255,255,255,0.1);
+          border-radius: 6px;
+          background: #101216;
+          transition: border-color 0.2s ease;
+        }
+
+        .photo-thumb:hover {
+          border-color: rgba(242,111,33,0.6);
+        }
+
+        .photo-thumb img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
         }
 
         .detail-files {

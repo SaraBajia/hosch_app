@@ -324,6 +324,17 @@ function RapportForm() {
       ? Number(editingRapport.branch_id)
       : null;
 
+  // Chemin des archives auquel on revient apres modification
+  // (transmis par Archives, sinon branch_id du rapport).
+  const archivePath =
+    location.state?.archivePath ??
+    (editingRapport?.branch_id
+      ? String(editingRapport.branch_id)
+      : '');
+
+  const archivesUrl =
+    `/sites/${siteId}/archives${archivePath ? '/' + archivePath : ''}`;
+
   const isPdfType =
     type === 'controle' ||
     type === 'anomalie';
@@ -498,7 +509,7 @@ function RapportForm() {
     // Annuler retourne vers les archives du convoyeur.
     if (isEditing) {
       navigate(
-        `/sites/${siteId}/archives/${convoyeurId}`,
+        archivesUrl,
         {
           state: {
             siteName,
@@ -666,7 +677,7 @@ function RapportForm() {
 
         setTimeout(() => {
           navigate(
-            `/sites/${siteId}/archives/${convoyeurId}`,
+            archivesUrl,
             {
               state: {
                 siteName,
