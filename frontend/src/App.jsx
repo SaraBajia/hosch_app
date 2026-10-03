@@ -21,9 +21,18 @@ import ReportsMenu from './pages/ReportsMenu';
 import RapportForm from './pages/RapportForm';
 import Archives from './pages/Archives';
 
+import NavigationMenu from './components/NavigationMenu';
+
 function App() {
   return (
     <BrowserRouter>
+
+      {/* ======================================================
+          GLOBAL NAVIGATION
+          يظهر في جميع صفحات التطبيق ما عدا صفحات الدخول
+      ====================================================== */}
+      <NavigationMenu />
+
       <Routes>
 
         {/* ==========================================

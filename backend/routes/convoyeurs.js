@@ -30,6 +30,7 @@ router.get('/', verifyToken, async (req, res) => {
         c.nom,
         c.schema_image_url,
         c.qr_code_url,
+        c.image_url,
         c.latitude,
         c.longitude,
         c.created_at
@@ -115,6 +116,7 @@ router.get('/:id', verifyToken, async (req, res) => {
           nom,
           schema_image_url,
           qr_code_url,
+          image_url,
           latitude,
           longitude,
           created_at
@@ -134,9 +136,6 @@ router.get('/:id', verifyToken, async (req, res) => {
       });
     }
 
-    // --------------------------------------------------
-    // Retourner le convoyeur
-    // --------------------------------------------------
     res.json(rows[0]);
   } catch (error) {
     console.error(
@@ -162,6 +161,7 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
       nom,
       schema_image_url,
       qr_code_url,
+      image_url,
     } = req.body;
 
     // --------------------------------------------------
@@ -250,6 +250,11 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
         ? String(qr_code_url).trim()
         : null;
 
+    const imageUrl =
+      image_url && String(image_url).trim()
+        ? String(image_url).trim()
+        : null;
+
     // --------------------------------------------------
     // INSERT
     // --------------------------------------------------
@@ -261,9 +266,10 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
           branch_id,
           nom,
           schema_image_url,
-          qr_code_url
+          qr_code_url,
+          image_url
         )
-        VALUES (?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?)
       `,
       [
         societeIdNumber,
@@ -271,6 +277,7 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
         convoyeurNom,
         schemaUrl,
         qrUrl,
+        imageUrl,
       ]
     );
 
@@ -286,6 +293,7 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
           nom,
           schema_image_url,
           qr_code_url,
+          image_url,
           latitude,
           longitude,
           created_at
@@ -311,7 +319,7 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
 // ======================================================
 router.put('/:id', verifyToken, async (req, res) => {
   try {
-    const { nom, schema_image_url, qr_code_url } = req.body;
+    const { nom, schema_image_url, qr_code_url, image_url } = req.body;
 
     const convoyeurId = Number(req.params.id);
 
@@ -332,7 +340,7 @@ router.put('/:id', verifyToken, async (req, res) => {
     // --------------------------------------------------
     const [existingRows] = await pool.query(
       `
-        SELECT id
+        SELECT id, image_url
         FROM convoyeurs
         WHERE id = ?
         LIMIT 1
@@ -356,19 +364,30 @@ router.put('/:id', verifyToken, async (req, res) => {
         ? String(qr_code_url).trim()
         : null;
 
+    // image_url non envoyee => on garde l'image actuelle
+    // image_url vide / null   => on retire l'image
+    const imageUrl =
+      image_url === undefined
+        ? existingRows[0].image_url
+        : image_url && String(image_url).trim()
+          ? String(image_url).trim()
+          : null;
+
     await pool.query(
       `
         UPDATE convoyeurs
         SET
           nom = ?,
           schema_image_url = ?,
-          qr_code_url = ?
+          qr_code_url = ?,
+          image_url = ?
         WHERE id = ?
       `,
       [
         nom.trim(),
         schemaUrl,
         qrUrl,
+        imageUrl,
         convoyeurId,
       ]
     );
@@ -382,6 +401,7 @@ router.put('/:id', verifyToken, async (req, res) => {
           nom,
           schema_image_url,
           qr_code_url,
+          image_url,
           latitude,
           longitude,
           created_at

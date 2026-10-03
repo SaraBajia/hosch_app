@@ -16,6 +16,11 @@ const KIND_CONFIG = {
     folder: 'photos',
     mimePrefix: 'image/',
   },
+  // Images de fond des cartes (site / block / convoyeur)
+  image: {
+    folder: 'images',
+    mimePrefix: 'image/',
+  },
   video: {
     folder: 'videos',
     mimePrefix: 'video/',
@@ -30,7 +35,7 @@ const KIND_CONFIG = {
 // ======================================================
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const kind = req.body.kind;
+    const kind = req.body.kind || req.query.kind;
     const config = KIND_CONFIG[kind];
     if (!config) {
       return cb(
@@ -77,7 +82,7 @@ const fileFilter = (
   file,
   cb
 ) => {
-  const kind = req.body.kind;
+  const kind = req.body.kind || req.query.kind;
   const config =
     KIND_CONFIG[kind];
   if (!config) {
@@ -116,7 +121,7 @@ const upload = multer({
 //
 // FormData :
 // file = fichier
-// kind = autorisation | photo | video | pdf
+// kind = autorisation | photo | image | video | pdf
 // ======================================================
 router.post(
   '/',
@@ -180,7 +185,7 @@ router.post(
         // ----------------------------------------------
         const config =
           KIND_CONFIG[
-            req.body.kind
+            req.body.kind || req.query.kind
           ];
         // ----------------------------------------------
         // Réponse

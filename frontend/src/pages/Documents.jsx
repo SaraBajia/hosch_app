@@ -3,13 +3,20 @@ import { useNavigate } from 'react-router-dom';
 import logo from '../assets/logo.jpeg';
 import api from '../api/axios';
 
-const SERVER_URL = 'http://localhost:5000';
+const SERVER_URL = (
+  api.defaults?.baseURL ||
+  'https://hosh-backend.bonto.run/api'
+).replace(/\/api\/?$/, '');
 
 function Documents() {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
   const [documents, setDocuments] = useState([]);
+  const [folders, setFolders] = useState([]);
+
+  const [currentFolderId, setCurrentFolderId] = useState(null);
+
   const [dragActive, setDragActive] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -19,6 +26,17 @@ function Documents() {
 
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+
+  const [showNewMenu, setShowNewMenu] = useState(false);
+  const [showFolderDialog, setShowFolderDialog] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [creatingFolder, setCreatingFolder] = useState(false);
+
+  const [showRenameDialog, setShowRenameDialog] = useState(false);
+  const [folderToRename, setFolderToRename] = useState(null);
+  const [renameFolderName, setRenameFolderName] = useState('');
+  const [renamingFolder, setRenamingFolder] = useState(false);
+  const [deletingFolderId, setDeletingFolderId] = useState(null);
 
   const user = JSON.parse(
     localStorage.getItem('user') ||
@@ -76,11 +94,35 @@ function Documents() {
   };
 
   // ============================================================
+  // RÉCUPÉRER LES DOSSIERS
+  // ============================================================
+
+  const fetchFolders = async () => {
+    try {
+      const response = await api.get('/documents/folders');
+
+      setFolders(
+        Array.isArray(response.data)
+          ? response.data
+          : []
+      );
+    } catch (err) {
+      console.error(
+        'Erreur récupération dossiers :',
+        err
+      );
+
+      setFolders([]);
+    }
+  };
+
+  // ============================================================
   // CHARGEMENT INITIAL
   // ============================================================
 
   useEffect(() => {
     fetchDocuments();
+    fetchFolders();
   }, []);
 
   // ============================================================
@@ -112,29 +154,337 @@ function Documents() {
   }, [error]);
 
   // ============================================================
-  // UPLOAD DIRECT
+  // DOSSIER ACTUEL
+  // ============================================================
+
+  const currentFolder = folders.find(
+    (folder) =>
+      Number(folder.id) === Number(currentFolderId)
+  );
+
+  // ============================================================
+  // CHEMIN DU DOSSIER
+  // ============================================================
+
+  const getFolderPath = () => {
+    const path = [];
+    let folder = currentFolder;
+
+    while (folder) {
+      path.unshift(folder);
+
+      folder = folders.find(
+        (item) =>
+          Number(item.id) === Number(folder.parent_id)
+      );
+    }
+
+    return path;
+  };
+
+  const folderPath = getFolderPath();
+
+  // ============================================================
+  // OUVRIR UN DOSSIER
+  // ============================================================
+
+  const openFolder = (folderId) => {
+    setCurrentFolderId(folderId);
+    setSearchTerm('');
+    setShowNewMenu(false);
+  };
+
+  // ============================================================
+  // RETOUR À LA RACINE
+  // ============================================================
+
+  const goToRoot = () => {
+    setCurrentFolderId(null);
+    setSearchTerm('');
+  };
+
+  // ============================================================
+  // RETOUR AU DOSSIER PARENT
+  // ============================================================
+
+  const goToParentFolder = () => {
+    if (!currentFolder) {
+      goToRoot();
+      return;
+    }
+
+    const parentId = currentFolder.parent_id;
+
+    if (
+      parentId === null ||
+      parentId === undefined
+    ) {
+      goToRoot();
+    } else {
+      setCurrentFolderId(parentId);
+      setSearchTerm('');
+    }
+  };
+
+  // ============================================================
+  // CRÉER UN DOSSIER
+  // ============================================================
+
+  const openNewFolderDialog = () => {
+    if (!isAdmin) {
+      return;
+    }
+
+    setShowNewMenu(false);
+    setNewFolderName('');
+    setError('');
+    setMessage('');
+    setShowFolderDialog(true);
+  };
+
+  const closeNewFolderDialog = () => {
+    if (creatingFolder) {
+      return;
+    }
+
+    setShowFolderDialog(false);
+    setNewFolderName('');
+  };
+
+  const handleCreateFolder = async () => {
+    if (!isAdmin || creatingFolder) {
+      return;
+    }
+
+    const folderName = newFolderName.trim();
+
+    if (!folderName) {
+      setError(
+        'Le nom du dossier est obligatoire.'
+      );
+      return;
+    }
+
+    try {
+      setCreatingFolder(true);
+      setError('');
+      setMessage('');
+
+      const response = await api.post(
+        '/documents/folders',
+        {
+          nom: folderName,
+          parent_id: currentFolderId
+        }
+      );
+
+      const newFolder = response.data?.folder;
+
+      if (newFolder) {
+        setFolders((prev) => [
+          ...prev,
+          newFolder
+        ]);
+      } else {
+        await fetchFolders();
+      }
+
+      setShowFolderDialog(false);
+      setNewFolderName('');
+
+      setMessage(
+        response.data?.message ||
+          'Dossier créé avec succès.'
+      );
+    } catch (err) {
+      console.error(
+        'Erreur création dossier :',
+        err
+      );
+
+      setError(
+        err.response?.data?.message ||
+          'Erreur lors de la création du dossier.'
+      );
+    } finally {
+      setCreatingFolder(false);
+    }
+  };
+
+  // ============================================================
+  // RENOMMER UN DOSSIER
+  // ============================================================
+
+  const openRenameDialog = (folder) => {
+    if (!isAdmin) {
+      return;
+    }
+
+    setFolderToRename(folder);
+    setRenameFolderName(folder.nom || '');
+    setError('');
+    setMessage('');
+    setShowRenameDialog(true);
+  };
+
+  const closeRenameDialog = () => {
+    if (renamingFolder) {
+      return;
+    }
+
+    setShowRenameDialog(false);
+    setFolderToRename(null);
+    setRenameFolderName('');
+  };
+
+  const handleRenameFolder = async () => {
+    if (!isAdmin || renamingFolder || !folderToRename) {
+      return;
+    }
+
+    const newName = renameFolderName.trim();
+
+    if (!newName) {
+      setError(
+        'Le nom du dossier est obligatoire.'
+      );
+      return;
+    }
+
+    if (newName === folderToRename.nom) {
+      closeRenameDialog();
+      return;
+    }
+
+    try {
+      setRenamingFolder(true);
+      setError('');
+      setMessage('');
+
+      const response = await api.put(
+        `/documents/folders/${folderToRename.id}`,
+        { nom: newName }
+      );
+
+      setFolders((prev) =>
+        prev.map((folder) =>
+          Number(folder.id) ===
+          Number(folderToRename.id)
+            ? { ...folder, nom: newName }
+            : folder
+        )
+      );
+
+      setShowRenameDialog(false);
+      setFolderToRename(null);
+      setRenameFolderName('');
+
+      setMessage(
+        response.data?.message ||
+          'Dossier renommé avec succès.'
+      );
+    } catch (err) {
+      console.error(
+        'Erreur renommage dossier :',
+        err
+      );
+
+      setError(
+        err.response?.data?.message ||
+          'Erreur lors du renommage du dossier.'
+      );
+    } finally {
+      setRenamingFolder(false);
+    }
+  };
+
+  // ============================================================
+  // SUPPRIMER UN DOSSIER
+  // ============================================================
+
+  const handleDeleteFolder = async (folder) => {
+    if (!isAdmin || deletingFolderId) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Voulez-vous vraiment supprimer le dossier « ${folder.nom} » ainsi que tout son contenu ?`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setDeletingFolderId(folder.id);
+      setMessage('');
+      setError('');
+
+      const response = await api.delete(
+        `/documents/folders/${folder.id}`
+      );
+
+      await fetchFolders();
+      await fetchDocuments();
+
+      setMessage(
+        response.data?.message ||
+          'Dossier supprimé avec succès.'
+      );
+    } catch (err) {
+      console.error(
+        'Erreur suppression dossier :',
+        err
+      );
+
+      setError(
+        err.response?.data?.message ||
+          'Erreur lors de la suppression du dossier.'
+      );
+    } finally {
+      setDeletingFolderId(null);
+    }
+  };
+
+  // ============================================================
+  // UPLOAD
   // ============================================================
 
   const handleFiles = async (files) => {
     if (
       !isAdmin ||
-      uploading
+      uploading ||
+      currentFolderId === null
     ) {
       return;
     }
 
-    const allowedTypes = [
-      'application/pdf',
-      'image/jpeg',
-      'image/png',
-      'image/webp'
+    const allowedExtensions = [
+      '.pdf',
+      '.jpg',
+      '.jpeg',
+      '.png',
+      '.webp',
+      '.doc',
+      '.docx',
+      '.xls',
+      '.xlsx'
     ];
 
     const incomingFiles = Array.from(files);
 
-    const validFiles = incomingFiles.filter((file) =>
-      allowedTypes.includes(file.type)
-    );
+    const validFiles = incomingFiles.filter((file) => {
+      const name = file.name || '';
+
+      const extension =
+        name.includes('.')
+          ? `.${name.split('.').pop().toLowerCase()}`
+          : '';
+
+      return allowedExtensions.includes(
+        extension
+      );
+    });
 
     const invalidCount =
       incomingFiles.length -
@@ -142,7 +492,7 @@ function Documents() {
 
     if (invalidCount > 0) {
       setError(
-        'Certains fichiers ont été ignorés. Formats autorisés : PDF, JPG, JPEG, PNG et WEBP.'
+        'Certains fichiers ont été ignorés. Formats autorisés : PDF, JPG, PNG, WEBP, Word et Excel.'
       );
     } else {
       setError('');
@@ -153,7 +503,7 @@ function Documents() {
     }
 
     // ========================================================
-    // ENVOI DIRECT AU SERVEUR
+    // ENVOI AU SERVEUR
     // ========================================================
 
     try {
@@ -170,6 +520,15 @@ function Documents() {
         );
       });
 
+      // Si un dossier est ouvert,
+      // les fichiers seront ajoutés dans ce dossier.
+      if (currentFolderId !== null) {
+        formData.append(
+          'folder_id',
+          String(currentFolderId)
+        );
+      }
+
       const response = await api.post(
         '/documents',
         formData
@@ -178,7 +537,6 @@ function Documents() {
       const uploadedDocuments =
         response.data?.documents || [];
 
-      // Ajouter immédiatement les nouveaux documents
       if (
         Array.isArray(uploadedDocuments) &&
         uploadedDocuments.length > 0
@@ -188,8 +546,6 @@ function Documents() {
           ...prev
         ]);
       } else {
-        // Sécurité si le backend ne retourne pas
-        // directement la liste des documents
         await fetchDocuments();
       }
 
@@ -218,6 +574,7 @@ function Documents() {
 
   const handleInputChange = (e) => {
     handleFiles(e.target.files);
+
     e.target.value = '';
   };
 
@@ -227,11 +584,13 @@ function Documents() {
 
   const handleDrop = (e) => {
     e.preventDefault();
+
     setDragActive(false);
 
     if (
       !isAdmin ||
-      uploading
+      uploading ||
+      currentFolderId === null
     ) {
       return;
     }
@@ -252,13 +611,75 @@ function Documents() {
       .toLowerCase()
       .trim();
 
-  const normalizedSearch = normalizeText(searchTerm);
+  const normalizedSearch =
+    normalizeText(searchTerm);
 
-  const filteredDocuments = normalizedSearch
-    ? documents.filter((document) =>
-        normalizeText(document.nom).includes(normalizedSearch)
-      )
-    : documents;
+  // ============================================================
+  // DOSSIERS DU DOSSIER ACTUEL
+  // ============================================================
+
+  const visibleFolders = folders.filter(
+    (folder) => {
+      const parentId =
+        folder.parent_id === null ||
+        folder.parent_id === undefined
+          ? null
+          : Number(folder.parent_id);
+
+      const currentId =
+        currentFolderId === null
+          ? null
+          : Number(currentFolderId);
+
+      return parentId === currentId;
+    }
+  );
+
+  const filteredFolders =
+    normalizedSearch
+      ? visibleFolders.filter((folder) =>
+          normalizeText(
+            folder.nom
+          ).includes(
+            normalizedSearch
+          )
+        )
+      : visibleFolders;
+
+  // ============================================================
+  // DOCUMENTS DU DOSSIER ACTUEL
+  // ============================================================
+
+  const visibleDocuments =
+    documents.filter((document) => {
+      const documentFolderId =
+        document.folder_id === null ||
+        document.folder_id === undefined
+          ? null
+          : Number(document.folder_id);
+
+      const currentId =
+        currentFolderId === null
+          ? null
+          : Number(currentFolderId);
+
+      return (
+        documentFolderId ===
+        currentId
+      );
+    });
+
+  const filteredDocuments =
+    normalizedSearch
+      ? visibleDocuments.filter(
+          (document) =>
+            normalizeText(
+              document.nom
+            ).includes(
+              normalizedSearch
+            )
+        )
+      : visibleDocuments;
 
   const clearSearch = () => {
     setSearchTerm('');
@@ -291,14 +712,52 @@ function Documents() {
   // ============================================================
 
   const getDocumentType = (document) => {
+    const type =
+      String(
+        document.type || ''
+      ).toLowerCase();
+
+    const name =
+      String(
+        document.nom || ''
+      ).toLowerCase();
+
     if (
-      document.type ===
-      'application/pdf'
+      type ===
+        'application/pdf' ||
+      name.endsWith('.pdf')
     ) {
       return 'PDF';
     }
 
-    return 'Image';
+    if (
+      type.includes('word') ||
+      name.endsWith('.doc') ||
+      name.endsWith('.docx')
+    ) {
+      return 'Word';
+    }
+
+    if (
+      type.includes('excel') ||
+      type.includes('spreadsheet') ||
+      name.endsWith('.xls') ||
+      name.endsWith('.xlsx')
+    ) {
+      return 'Excel';
+    }
+
+    if (
+      type.startsWith('image/') ||
+      name.endsWith('.jpg') ||
+      name.endsWith('.jpeg') ||
+      name.endsWith('.png') ||
+      name.endsWith('.webp')
+    ) {
+      return 'Image';
+    }
+
+    return 'Fichier';
   };
 
   // ============================================================
@@ -516,10 +975,31 @@ function Documents() {
         )}
 
         {/* ==================================================
+            NOUVEAU
+        ================================================== */}
+
+        {isAdmin && currentFolderId === null && (
+          <div className="new-menu-container">
+
+            <button
+              className="new-button"
+              onClick={openNewFolderDialog}
+            >
+              <span className="new-button-icon">
+                +
+              </span>
+
+              Nouveau
+            </button>
+
+          </div>
+        )}
+
+        {/* ==================================================
             UPLOAD AREA
         ================================================== */}
 
-        {isAdmin && (
+        {isAdmin && currentFolder && (
           <div
             className={`upload-zone ${
               dragActive
@@ -552,7 +1032,25 @@ function Documents() {
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+              accept="
+                .pdf,
+                .jpg,
+                .jpeg,
+                .png,
+                .webp,
+                .doc,
+                .docx,
+                .xls,
+                .xlsx,
+                application/pdf,
+                image/jpeg,
+                image/png,
+                image/webp,
+                application/msword,
+                application/vnd.openxmlformats-officedocument.wordprocessingml.document,
+                application/vnd.ms-excel,
+                application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+              "
               onChange={handleInputChange}
               style={{
                 display: 'none'
@@ -595,12 +1093,14 @@ function Documents() {
 
               {uploading
                 ? 'Veuillez patienter'
-                : 'Cliquez ici ou glissez-déposez vos fichiers'}
+                : currentFolder
+                  ? `Ajouter dans « ${currentFolder.nom} »`
+                  : 'Cliquez ici ou glissez-déposez vos fichiers'}
 
             </div>
 
             <div className="upload-formats">
-              PDF • JPG • PNG • WEBP
+              PDF • JPG • PNG • WEBP • WORD • EXCEL
             </div>
 
           </div>
@@ -615,26 +1115,74 @@ function Documents() {
           <div className="section-heading">
 
             <span>
-              DOCUMENTS
+              {currentFolder
+                ? currentFolder.nom
+                : 'DOCUMENTS'}
             </span>
 
             <span className="documents-count">
 
               {loadingDocuments
                 ? 'Chargement...'
-                : normalizedSearch
-                  ? `${filteredDocuments.length} / ${documents.length} document${
-                      documents.length > 1
-                        ? 's'
-                        : ''
-                    }`
-                  : `${documents.length} document${
-                      documents.length > 1
-                        ? 's'
-                        : ''
-                    }`}
+                : `${filteredFolders.length + filteredDocuments.length} élément${
+                    filteredFolders.length +
+                      filteredDocuments.length >
+                    1
+                      ? 's'
+                      : ''
+                  }`}
 
             </span>
+
+          </div>
+
+          {/* ==================================================
+              BREADCRUMB
+          ================================================== */}
+
+          <div className="breadcrumb">
+
+            <button
+              className={`breadcrumb-item ${
+                currentFolderId === null
+                  ? 'breadcrumb-active'
+                  : ''
+              }`}
+              onClick={goToRoot}
+            >
+              Documents
+            </button>
+
+            {folderPath.map(
+              (folder, index) => (
+                <div
+                  className="breadcrumb-part"
+                  key={folder.id}
+                >
+
+                  <span className="breadcrumb-separator">
+                    /
+                  </span>
+
+                  <button
+                    className={`breadcrumb-item ${
+                      index ===
+                      folderPath.length - 1
+                        ? 'breadcrumb-active'
+                        : ''
+                    }`}
+                    onClick={() =>
+                      openFolder(
+                        folder.id
+                      )
+                    }
+                  >
+                    {folder.nom}
+                  </button>
+
+                </div>
+              )
+            )}
 
           </div>
 
@@ -655,20 +1203,30 @@ function Documents() {
               strokeLinecap="round"
               strokeLinejoin="round"
             >
-              <circle cx="11" cy="11" r="7" />
+              <circle
+                cx="11"
+                cy="11"
+                r="7"
+              />
+
               <path d="M21 21l-4.3-4.3" />
+
             </svg>
 
             <input
               type="text"
               className="search-input"
-              placeholder="Rechercher un fichier ou une image..."
+              placeholder="Rechercher un fichier ou un dossier..."
               value={searchTerm}
               onChange={(e) =>
-                setSearchTerm(e.target.value)
+                setSearchTerm(
+                  e.target.value
+                )
               }
               onKeyDown={(e) => {
-                if (e.key === 'Escape') {
+                if (
+                  e.key === 'Escape'
+                ) {
                   clearSearch();
                 }
               }}
@@ -680,9 +1238,12 @@ function Documents() {
               <button
                 type="button"
                 className="search-clear-button"
-                onClick={clearSearch}
+                onClick={
+                  clearSearch
+                }
                 title="Effacer la recherche"
               >
+
                 <svg
                   viewBox="0 0 24 24"
                   width="14"
@@ -696,10 +1257,26 @@ function Documents() {
                   <path d="M18 6L6 18" />
                   <path d="M6 6l12 12" />
                 </svg>
+
               </button>
             )}
 
           </div>
+
+          {/* ==================================================
+              BOUTON RETOUR
+          ================================================== */}
+
+          {currentFolder && (
+            <button
+              className="folder-back-button"
+              onClick={
+                goToParentFolder
+              }
+            >
+              ← Retour au dossier précédent
+            </button>
+          )}
 
           {loadingDocuments ? (
 
@@ -713,236 +1290,394 @@ function Documents() {
 
             </div>
 
-          ) : documents.length === 0 ? (
-
-            <div className="empty-documents">
-
-              <div className="empty-documents-icon">
-
-                <svg
-                  viewBox="0 0 24 24"
-                  width="30"
-                  height="30"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                </svg>
-
-              </div>
-
-              <div>
-                Aucun document enregistré pour le moment.
-              </div>
-
-            </div>
-
-          ) : filteredDocuments.length === 0 ? (
-
-            <div className="empty-documents">
-
-              <div className="empty-documents-icon">
-
-                <svg
-                  viewBox="0 0 24 24"
-                  width="30"
-                  height="30"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="M21 21l-4.3-4.3" />
-                </svg>
-
-              </div>
-
-              <div>
-                Aucun résultat pour « {searchTerm} ».
-              </div>
-
-            </div>
-
           ) : (
 
-            <div className="files-list existing-files-list">
+            <>
 
-              {filteredDocuments.map(
-                (document) => (
+              {/* ==================================================
+                  DOSSIERS
+              ================================================== */}
 
-                  <div
-                    className="file-card existing-file-card"
-                    key={document.id}
-                  >
+              {filteredFolders.length > 0 && (
+                <div className="files-list folders-list">
 
-                    <div
-                      className="file-icon clickable-file-icon"
-                      onClick={() =>
-                        openDocument(
-                          document
-                        )
-                      }
-                      title="Ouvrir"
-                    >
-
-                      {document.type ===
-                      'application/pdf'
-                        ? (
-
-                          <svg
-                            viewBox="0 0 24 24"
-                            width="23"
-                            height="23"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.7"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                            <polyline points="14 2 14 8 20 8" />
-                            <path d="M8 13h2" />
-                            <path d="M8 17h5" />
-                          </svg>
-
-                        ) : (
-
-                          <svg
-                            viewBox="0 0 24 24"
-                            width="23"
-                            height="23"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.7"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <rect
-                              x="3"
-                              y="3"
-                              width="18"
-                              height="18"
-                              rx="2"
-                            />
-
-                            <circle
-                              cx="8.5"
-                              cy="8.5"
-                              r="1.5"
-                            />
-
-                            <path d="M21 15l-5-5L5 21" />
-
-                          </svg>
-
-                        )}
-
-                    </div>
-
-                    <div
-                      className="file-info document-clickable"
-                      onClick={() =>
-                        openDocument(
-                          document
-                        )
-                      }
-                      title="Ouvrir le document"
-                    >
-
-                      <div className="file-name">
-                        {document.nom}
-                      </div>
-
-                      <div className="file-meta">
-
-                        {getDocumentType(
-                          document
-                        )}
-
-                        <span>
-                          •
-                        </span>
-
-                        {formatSize(
-                          document.taille
-                        )}
-
-                        <span>
-                          •
-                        </span>
-
-                        {document.created_at
-                          ? new Date(
-                              document.created_at
-                            ).toLocaleDateString(
-                              'fr-FR'
-                            )
-                          : ''}
-
-                      </div>
-
-                    </div>
-
-                    {isAdmin && (
-
-                      <button
-                        className="delete-document-button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-
-                          handleDeleteDocument(
-                            document.id
-                          );
-                        }}
-                        disabled={
-                          deletingId ===
-                          document.id
+                  {filteredFolders.map(
+                    (folder) => (
+                      <div
+                        className="file-card folder-card"
+                        key={folder.id}
+                        onClick={() =>
+                          openFolder(
+                            folder.id
+                          )
                         }
-                        title="Supprimer"
                       >
 
-                        {deletingId ===
-                        document.id ? (
-
-                          <div className="small-spinner"></div>
-
-                        ) : (
+                        <div className="file-icon folder-icon">
 
                           <svg
                             viewBox="0 0 24 24"
-                            width="16"
-                            height="16"
+                            width="23"
+                            height="23"
                             fill="none"
                             stroke="currentColor"
                             strokeWidth="1.7"
                             strokeLinecap="round"
                             strokeLinejoin="round"
                           >
-                            <polyline points="3 6 5 6 21 6" />
-                            <path d="M19 6l-1 14H6L5 6" />
-                            <path d="M10 11v6" />
-                            <path d="M14 11v6" />
-                            <path d="M9 6V4h6v2" />
+                            <path d="M3 7a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
                           </svg>
+
+                        </div>
+
+                        <div className="file-info">
+
+                          <div className="file-name">
+                            {folder.nom}
+                          </div>
+
+                          <div className="file-meta">
+                            Dossier
+                          </div>
+
+                        </div>
+
+                        <div className="folder-right">
+
+                        <div className="folder-arrow">
+                          →
+                        </div>
+
+                        {isAdmin && (
+                          <div
+                            className="folder-actions"
+                            onClick={(e) =>
+                              e.stopPropagation()
+                            }
+                          >
+
+                            <button
+                              className="edit-folder-button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+
+                                openRenameDialog(
+                                  folder
+                                );
+                              }}
+                              title="Renommer"
+                            >
+
+                              <svg
+                                viewBox="0 0 24 24"
+                                width="13"
+                                height="13"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.7"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <path d="M12 20h9" />
+                                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                              </svg>
+
+                            </button>
+
+                            <button
+                              className="delete-document-button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+
+                                handleDeleteFolder(
+                                  folder
+                                );
+                              }}
+                              disabled={
+                                deletingFolderId ===
+                                folder.id
+                              }
+                              title="Supprimer"
+                            >
+
+                              {deletingFolderId ===
+                              folder.id ? (
+
+                                <div className="small-spinner"></div>
+
+                              ) : (
+
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  width="13"
+                                  height="13"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.7"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                >
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path d="M19 6l-1 14H6L5 6" />
+                                  <path d="M10 11v6" />
+                                  <path d="M14 11v6" />
+                                  <path d="M9 6V4h6v2" />
+                                </svg>
+
+                              )}
+
+                            </button>
+
+                          </div>
+                        )}
+
+                        </div>
+
+                      </div>
+                    )
+                  )}
+
+                </div>
+              )}
+
+              {/* ==================================================
+                  DOCUMENTS
+              ================================================== */}
+
+              {filteredDocuments.length > 0 && (
+                <div className="files-list existing-files-list">
+
+                  {filteredDocuments.map(
+                    (document) => (
+
+                      <div
+                        className="file-card existing-file-card"
+                        key={document.id}
+                      >
+
+                        <div
+                          className="file-icon clickable-file-icon"
+                          onClick={() =>
+                            openDocument(
+                              document
+                            )
+                          }
+                          title="Ouvrir"
+                        >
+
+                          {getDocumentType(
+                            document
+                          ) === 'PDF' ? (
+
+                            <svg
+                              viewBox="0 0 24 24"
+                              width="23"
+                              height="23"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.7"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                              <polyline points="14 2 14 8 20 8" />
+                              <path d="M8 13h2" />
+                              <path d="M8 17h5" />
+                            </svg>
+
+                          ) : getDocumentType(
+                              document
+                            ) === 'Word' ? (
+
+                            <div className="file-type-letter">
+                              W
+                            </div>
+
+                          ) : getDocumentType(
+                              document
+                            ) === 'Excel' ? (
+
+                            <div className="file-type-letter">
+                              X
+                            </div>
+
+                          ) : (
+
+                            <svg
+                              viewBox="0 0 24 24"
+                              width="23"
+                              height="23"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.7"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <rect
+                                x="3"
+                                y="3"
+                                width="18"
+                                height="18"
+                                rx="2"
+                              />
+
+                              <circle
+                                cx="8.5"
+                                cy="8.5"
+                                r="1.5"
+                              />
+
+                              <path d="M21 15l-5-5L5 21" />
+
+                            </svg>
+
+                          )}
+
+                        </div>
+
+                        <div
+                          className="file-info document-clickable"
+                          onClick={() =>
+                            openDocument(
+                              document
+                            )
+                          }
+                          title="Ouvrir le document"
+                        >
+
+                          <div className="file-name">
+                            {document.nom}
+                          </div>
+
+                          <div className="file-meta">
+
+                            {getDocumentType(
+                              document
+                            )}
+
+                            <span>
+                              •
+                            </span>
+
+                            {formatSize(
+                              document.taille
+                            )}
+
+                            <span>
+                              •
+                            </span>
+
+                            {document.created_at
+                              ? new Date(
+                                  document.created_at
+                                ).toLocaleDateString(
+                                  'fr-FR'
+                                )
+                              : ''}
+
+                          </div>
+
+                        </div>
+
+                        {isAdmin && (
+
+                          <button
+                            className="delete-document-button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+
+                              handleDeleteDocument(
+                                document.id
+                              );
+                            }}
+                            disabled={
+                              deletingId ===
+                              document.id
+                            }
+                            title="Supprimer"
+                          >
+
+                            {deletingId ===
+                            document.id ? (
+
+                              <div className="small-spinner"></div>
+
+                            ) : (
+
+                              <svg
+                                viewBox="0 0 24 24"
+                                width="16"
+                                height="16"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.7"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <polyline points="3 6 5 6 21 6" />
+                                <path d="M19 6l-1 14H6L5 6" />
+                                <path d="M10 11v6" />
+                                <path d="M14 11v6" />
+                                <path d="M9 6V4h6v2" />
+                              </svg>
+
+                            )}
+
+                          </button>
 
                         )}
 
-                      </button>
+                      </div>
 
-                    )}
+                    )
+                  )}
+
+                </div>
+              )}
+
+              {/* ==================================================
+                  VIDE
+              ================================================== */}
+
+              {filteredFolders.length === 0 &&
+                filteredDocuments.length === 0 && (
+
+                  <div className="empty-documents">
+
+                    <div className="empty-documents-icon">
+
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="30"
+                        height="30"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+
+                        <polyline points="14 2 14 8 20 8" />
+
+                      </svg>
+
+                    </div>
+
+                    <div>
+                      {normalizedSearch
+                        ? `Aucun résultat pour « ${searchTerm} ».`
+                        : currentFolder
+                          ? 'Ce dossier est vide.'
+                          : 'Aucun document ou dossier enregistré pour le moment.'}
+                    </div>
 
                   </div>
 
-                )
-              )}
+                )}
 
-            </div>
+            </>
 
           )}
 
@@ -951,54 +1686,189 @@ function Documents() {
       </main>
 
       {/* ==================================================
-          USER INFO
+          DIALOGUE NOUVEAU DOSSIER
       ================================================== */}
 
-      <div className="user-info-block-reference">
+      {showFolderDialog && (
+        <div
+          className="folder-dialog-overlay"
+          onClick={(e) => {
+            if (
+              e.target ===
+              e.currentTarget
+            ) {
+              closeNewFolderDialog();
+            }
+          }}
+        >
 
-        <div className="user-avatar-reference">
+          <div className="folder-dialog">
 
-          <svg
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle
-              cx="12"
-              cy="8"
-              r="3.5"
+            <div className="folder-dialog-title">
+              Nouveau dossier
+            </div>
+
+            <div className="folder-dialog-subtitle">
+              {currentFolder
+                ? `Créer un dossier dans « ${currentFolder.nom} »`
+                : 'Créer un nouveau dossier dans Documents'}
+            </div>
+
+            <input
+              type="text"
+              className="folder-name-input"
+              placeholder="Nom du dossier"
+              value={newFolderName}
+              onChange={(e) =>
+                setNewFolderName(
+                  e.target.value
+                )
+              }
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Enter'
+                ) {
+                  handleCreateFolder();
+                }
+
+                if (
+                  e.key === 'Escape'
+                ) {
+                  closeNewFolderDialog();
+                }
+              }}
+              autoFocus
+              maxLength={150}
+              disabled={creatingFolder}
             />
 
-            <path
-              d="M5 20c.7-3.2 3.1-5 7-5s6.3 1.8 7 5"
+            <div className="folder-dialog-actions">
+
+              <button
+                className="folder-cancel-button"
+                onClick={
+                  closeNewFolderDialog
+                }
+                disabled={creatingFolder}
+              >
+                Annuler
+              </button>
+
+              <button
+                className="folder-create-button"
+                onClick={
+                  handleCreateFolder
+                }
+                disabled={
+                  creatingFolder
+                }
+              >
+
+                {creatingFolder
+                  ? 'Création...'
+                  : 'Créer'}
+
+              </button>
+
+            </div>
+
+          </div>
+
+        </div>
+      )}
+
+      {/* ==================================================
+          DIALOGUE RENOMMER DOSSIER
+      ================================================== */}
+
+      {showRenameDialog && (
+        <div
+          className="folder-dialog-overlay"
+          onClick={(e) => {
+            if (
+              e.target ===
+              e.currentTarget
+            ) {
+              closeRenameDialog();
+            }
+          }}
+        >
+
+          <div className="folder-dialog">
+
+            <div className="folder-dialog-title">
+              Renommer le dossier
+            </div>
+
+            <div className="folder-dialog-subtitle">
+              Modifier le nom du dossier
+              {folderToRename
+                ? ` « ${folderToRename.nom} »`
+                : ''}
+            </div>
+
+            <input
+              type="text"
+              className="folder-name-input"
+              placeholder="Nom du dossier"
+              value={renameFolderName}
+              onChange={(e) =>
+                setRenameFolderName(
+                  e.target.value
+                )
+              }
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Enter'
+                ) {
+                  handleRenameFolder();
+                }
+
+                if (
+                  e.key === 'Escape'
+                ) {
+                  closeRenameDialog();
+                }
+              }}
+              autoFocus
+              maxLength={150}
+              disabled={renamingFolder}
             />
 
-          </svg>
+            <div className="folder-dialog-actions">
+
+              <button
+                className="folder-cancel-button"
+                onClick={
+                  closeRenameDialog
+                }
+                disabled={renamingFolder}
+              >
+                Annuler
+              </button>
+
+              <button
+                className="folder-create-button"
+                onClick={
+                  handleRenameFolder
+                }
+                disabled={
+                  renamingFolder
+                }
+              >
+
+                {renamingFolder
+                  ? 'Enregistrement...'
+                  : 'Enregistrer'}
+
+              </button>
+
+            </div>
+
+          </div>
 
         </div>
-
-        <div className="user-details-reference">
-
-          <span className="user-name">
-            {user.nom}
-          </span>
-
-          <span className="user-role">
-
-            {isAdmin
-              ? 'Administrateur'
-              : 'Technicien'}
-
-          </span>
-
-        </div>
-
-      </div>
+      )}
 
       {/* ==================================================
           FOOTER
@@ -1300,6 +2170,134 @@ function Documents() {
         }
 
         /* ==================================================
+           NOUVEAU
+        ================================================== */
+
+        .new-menu-container {
+          position: relative;
+          display: inline-block;
+
+          margin-bottom: 16px;
+        }
+
+        .new-button {
+          height: 42px;
+
+          display: flex;
+          align-items: center;
+          gap: 9px;
+
+          padding:
+            0 15px;
+
+          border:
+            1px solid rgba(242,111,33,0.35);
+
+          border-radius: 8px;
+
+          background:
+            rgba(242,111,33,0.07);
+
+          color: #F26F21;
+
+          font-size: 11px;
+          font-weight: 800;
+
+          cursor: pointer;
+
+          transition:
+            all 0.2s ease;
+        }
+
+        .new-button:hover {
+          border-color:
+            rgba(242,111,33,0.7);
+
+          background:
+            rgba(242,111,33,0.12);
+        }
+
+        .new-button-icon {
+          font-size: 18px;
+          line-height: 1;
+        }
+
+        .new-button-arrow {
+          margin-left: 2px;
+          font-size: 11px;
+        }
+
+        .new-menu {
+          position: absolute;
+
+          top: calc(100% + 7px);
+          left: 0;
+
+          min-width: 190px;
+
+          padding: 5px;
+
+          z-index: 10;
+
+          border:
+            1px solid rgba(255,255,255,0.09);
+
+          border-radius: 8px;
+
+          background:
+            rgba(20,22,26,0.98);
+
+          box-shadow:
+            0 14px 35px
+            rgba(0,0,0,0.4);
+        }
+
+        .new-menu-item {
+          width: 100%;
+
+          display: flex;
+          align-items: center;
+
+          gap: 10px;
+
+          padding:
+            10px 11px;
+
+          border: none;
+
+          border-radius: 6px;
+
+          background: transparent;
+
+          color: #c9c9c9;
+
+          font-family: inherit;
+          font-size: 11px;
+
+          text-align: left;
+
+          cursor: pointer;
+
+          transition:
+            all 0.2s ease;
+        }
+
+        .new-menu-item:hover {
+          color: #F26F21;
+
+          background:
+            rgba(242,111,33,0.08);
+        }
+
+        .new-menu-icon {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+
+          color: #F26F21;
+        }
+
+        /* ==================================================
            UPLOAD
         ================================================== */
 
@@ -1470,6 +2468,87 @@ function Documents() {
           letter-spacing: 0;
         }
 
+        /* ==================================================
+           BREADCRUMB
+        ================================================== */
+
+        .breadcrumb {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+
+          gap: 4px;
+
+          margin-top: 12px;
+
+          min-height: 30px;
+        }
+
+        .breadcrumb-part {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+        }
+
+        .breadcrumb-separator {
+          color: #4f5257;
+          font-size: 12px;
+        }
+
+        .breadcrumb-item {
+          padding: 4px 6px;
+
+          border: none;
+          border-radius: 5px;
+
+          background: transparent;
+
+          color: #666a70;
+
+          font-family: inherit;
+          font-size: 10px;
+
+          cursor: pointer;
+
+          transition:
+            all 0.2s ease;
+        }
+
+        .breadcrumb-item:hover {
+          color: #F26F21;
+          background:
+            rgba(242,111,33,0.05);
+        }
+
+        .breadcrumb-active {
+          color: #F26F21;
+          font-weight: 700;
+        }
+
+        .folder-back-button {
+          margin-top: 4px;
+
+          padding: 5px 6px;
+
+          border: none;
+
+          background: transparent;
+
+          color: #666a70;
+
+          font-family: inherit;
+          font-size: 10px;
+
+          cursor: pointer;
+
+          transition:
+            color 0.2s ease;
+        }
+
+        .folder-back-button:hover {
+          color: #F26F21;
+        }
+
         .files-list {
           display: flex;
           flex-direction: column;
@@ -1477,6 +2556,107 @@ function Documents() {
           gap: 8px;
 
           margin-top: 12px;
+        }
+
+        .folder-card {
+          cursor: pointer;
+        }
+
+        .folder-card:hover {
+          border-color:
+            rgba(242,111,33,0.35);
+
+          background:
+            rgba(242,111,33,0.035);
+        }
+
+        .folder-icon {
+          color: #F26F21;
+
+          background:
+            rgba(242,111,33,0.09);
+        }
+
+        .folder-arrow {
+          color: #55585d;
+
+          font-size: 15px;
+
+          transition:
+            color 0.2s ease;
+        }
+
+        .folder-card:hover .folder-arrow {
+          color: #F26F21;
+        }
+
+        .folder-right {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-end;
+          justify-content: center;
+
+          gap: 5px;
+
+          flex-shrink: 0;
+        }
+
+        .folder-actions {
+          display: flex;
+          flex-direction: row;
+          align-items: center;
+          justify-content: flex-end;
+
+          gap: 4px;
+
+          flex-shrink: 0;
+        }
+
+        .folder-actions .delete-document-button {
+          width: 26px;
+          height: 26px;
+
+          border-radius: 6px;
+        }
+
+        .folder-actions .small-spinner {
+          width: 11px;
+          height: 11px;
+        }
+
+        .edit-folder-button {
+          width: 26px;
+          height: 26px;
+
+          flex-shrink: 0;
+
+          display: flex;
+          align-items: center;
+          justify-content: center;
+
+          border:
+            1px solid rgba(255,255,255,0.08);
+
+          border-radius: 6px;
+
+          background: transparent;
+
+          color: #777a80;
+
+          cursor: pointer;
+
+          transition:
+            all 0.2s ease;
+        }
+
+        .edit-folder-button:hover {
+          color: #F26F21;
+
+          border-color:
+            rgba(242,111,33,0.35);
+
+          background:
+            rgba(242,111,33,0.06);
         }
 
         .file-card {
@@ -1562,6 +2742,12 @@ function Documents() {
           color: #666a70;
 
           font-size: 10px;
+        }
+
+        .file-type-letter {
+          font-size: 14px;
+          font-weight: 900;
+          color: #F26F21;
         }
 
         /* ==================================================
@@ -1733,6 +2919,173 @@ function Documents() {
 
         .empty-documents-icon {
           color: #45484d;
+        }
+
+        /* ==================================================
+           DIALOGUE DOSSIER
+        ================================================== */
+
+        .folder-dialog-overlay {
+          position: fixed;
+
+          inset: 0;
+
+          z-index: 50;
+
+          display: flex;
+          align-items: center;
+          justify-content: center;
+
+          padding: 20px;
+
+          background:
+            rgba(0,0,0,0.65);
+
+          backdrop-filter: blur(5px);
+        }
+
+        .folder-dialog {
+          width: 100%;
+          max-width: 420px;
+
+          padding: 24px;
+
+          border:
+            1px solid rgba(255,255,255,0.1);
+
+          border-radius: 12px;
+
+          background:
+            #15171b;
+
+          box-shadow:
+            0 25px 70px
+            rgba(0,0,0,0.5);
+        }
+
+        .folder-dialog-title {
+          color: #f1f1f1;
+
+          font-size: 16px;
+          font-weight: 800;
+        }
+
+        .folder-dialog-subtitle {
+          margin-top: 7px;
+
+          color: #666a70;
+
+          font-size: 10px;
+          line-height: 1.5;
+        }
+
+        .folder-name-input {
+          width: 100%;
+          height: 44px;
+
+          margin-top: 20px;
+
+          padding:
+            0 13px;
+
+          border:
+            1px solid rgba(255,255,255,0.1);
+
+          border-radius: 7px;
+
+          outline: none;
+
+          background:
+            rgba(7,8,10,0.8);
+
+          color: #eeeeee;
+
+          font-family: inherit;
+          font-size: 12px;
+
+          transition:
+            all 0.2s ease;
+        }
+
+        .folder-name-input::placeholder {
+          color: #55585d;
+        }
+
+        .folder-name-input:focus {
+          border-color:
+            rgba(242,111,33,0.55);
+
+          box-shadow:
+            0 0 0 3px
+            rgba(242,111,33,0.07);
+        }
+
+        .folder-dialog-actions {
+          display: flex;
+          justify-content: flex-end;
+
+          gap: 8px;
+
+          margin-top: 20px;
+        }
+
+        .folder-cancel-button,
+        .folder-create-button {
+          height: 36px;
+
+          padding:
+            0 15px;
+
+          border-radius: 7px;
+
+          font-family: inherit;
+          font-size: 10px;
+          font-weight: 700;
+
+          cursor: pointer;
+
+          transition:
+            all 0.2s ease;
+        }
+
+        .folder-cancel-button {
+          border:
+            1px solid rgba(255,255,255,0.09);
+
+          background: transparent;
+
+          color: #777a80;
+        }
+
+        .folder-cancel-button:hover {
+          color: #c5c5c5;
+
+          border-color:
+            rgba(255,255,255,0.18);
+        }
+
+        .folder-create-button {
+          border:
+            1px solid rgba(242,111,33,0.45);
+
+          background:
+            rgba(242,111,33,0.1);
+
+          color: #F26F21;
+        }
+
+        .folder-create-button:hover {
+          border-color:
+            rgba(242,111,33,0.75);
+
+          background:
+            rgba(242,111,33,0.16);
+        }
+
+        .folder-cancel-button:disabled,
+        .folder-create-button:disabled {
+          opacity: 0.5;
+          cursor: wait;
         }
 
         /* ==================================================

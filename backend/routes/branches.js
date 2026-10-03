@@ -23,6 +23,7 @@ router.get('/', verifyToken, async (req, res) => {
         b.societe_id,
         b.parent_branch_id,
         b.nom,
+        b.image_url,
         b.created_at,
         (
           SELECT COUNT(*) FROM branches b2
@@ -73,6 +74,7 @@ router.get('/:id', verifyToken, async (req, res) => {
         b.societe_id,
         b.parent_branch_id,
         b.nom,
+        b.image_url,
         b.created_at,
         (
           SELECT COUNT(*)
@@ -120,7 +122,8 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
     const {
       societe_id,
       parent_branch_id = null,
-      nom
+      nom,
+      image_url
     } = req.body;
     if (!societe_id) {
       return res.status(400).json({
@@ -174,10 +177,14 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
         message: 'Cette branche existe deja dans ce site.'
       });
     }
+    const imageUrl =
+      image_url && String(image_url).trim()
+        ? String(image_url).trim()
+        : null;
     const [result] = await pool.query(
-      `INSERT INTO branches (societe_id, parent_branch_id, nom)
-       VALUES (?, ?, ?)`,
-      [societe_id, parent_branch_id, branchName]
+      `INSERT INTO branches (societe_id, parent_branch_id, nom, image_url)
+       VALUES (?, ?, ?, ?)`,
+      [societe_id, parent_branch_id, branchName, imageUrl]
     );
     const [newBranchRows] = await pool.query(
       `
@@ -186,6 +193,7 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
         societe_id,
         parent_branch_id,
         nom,
+        image_url,
         created_at
       FROM branches
       WHERE id = ?
@@ -215,7 +223,7 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
 router.put('/:id', verifyToken, async (req, res) => {
   try {
     const { id } = req.params;
-    const { nom } = req.body;
+    const { nom, image_url } = req.body;
     if (!nom || !nom.trim()) {
       return res.status(400).json({
         message: 'Le nom de la branche est obligatoire.'
@@ -223,7 +231,7 @@ router.put('/:id', verifyToken, async (req, res) => {
     }
     const branchName = nom.trim();
     const [branchRows] = await pool.query(
-      `SELECT id, societe_id, parent_branch_id
+      `SELECT id, societe_id, parent_branch_id, image_url
        FROM branches
        WHERE id = ?`,
       [id]
@@ -261,9 +269,17 @@ router.put('/:id', verifyToken, async (req, res) => {
         message: 'Cette branche existe deja dans ce site.'
       });
     }
+    // image_url non envoyee => on garde l'image actuelle
+    // image_url vide / null   => on retire l'image
+    const imageUrl =
+      image_url === undefined
+        ? branchRows[0].image_url
+        : image_url && String(image_url).trim()
+          ? String(image_url).trim()
+          : null;
     await pool.query(
-      `UPDATE branches SET nom = ? WHERE id = ?`,
-      [branchName, id]
+      `UPDATE branches SET nom = ?, image_url = ? WHERE id = ?`,
+      [branchName, imageUrl, id]
     );
     const [updatedRows] = await pool.query(
       `
@@ -272,6 +288,7 @@ router.put('/:id', verifyToken, async (req, res) => {
         societe_id,
         parent_branch_id,
         nom,
+        image_url,
         created_at
       FROM branches
       WHERE id = ?

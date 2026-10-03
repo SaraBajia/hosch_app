@@ -1076,47 +1076,6 @@ function RapportForm() {
         </main>
       </div>
 
-      <div className="user-info-block-reference">
-
-        <div className="user-avatar-reference">
-
-          <svg
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle
-              cx="12"
-              cy="8"
-              r="3.5"
-            />
-
-            <path d="M5 20c.7-3.2 3.1-5 7-5s6.3 1.8 7 5" />
-          </svg>
-
-        </div>
-
-        <div className="user-details-reference">
-
-          <span className="user-name">
-            {user.nom}
-          </span>
-
-          <span className="user-role">
-            {user.role === 'admin'
-              ? 'Administrateur'
-              : 'Technicien'}
-          </span>
-
-        </div>
-
-      </div>
-
       <footer className="rf-footer">
         HOSCH MAROC S.A.R.L. — MOHAMMEDIA
       </footer>
