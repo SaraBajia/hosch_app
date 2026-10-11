@@ -118,6 +118,7 @@ function Sites() {
   // ==================================================
 
   const openEditModal = (site) => {
+    if (!isAdmin) return;
     setEditingSite(site);
     setNewSiteName(site.nom || '');
     setNewSiteImageFile(null);
@@ -147,6 +148,7 @@ function Sites() {
 
   const handleAddSite = async (e) => {
     e.preventDefault();
+    if (editingSite && !isAdmin) return;
 
     if (!newSiteName.trim()) return;
 
@@ -392,7 +394,7 @@ function Sites() {
                   AJOUTER UN SITE
                   ================================================== */}
 
-              {isAdmin && (
+              {true && (
 
                 <button
                   className="add-button"
@@ -597,16 +599,17 @@ function Sites() {
 
                     <div className="card-actions">
 
-                      <button
-                        className="card-action"
-
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEditModal(site);
-                        }}
-                      >
-                        Modifier
-                      </button>
+                      {isAdmin && (
+                        <button
+                          className="card-action"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEditModal(site);
+                          }}
+                        >
+                          Modifier
+                        </button>
+                      )}
 
                       {isAdmin && (
 

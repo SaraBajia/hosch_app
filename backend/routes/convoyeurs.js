@@ -2,111 +2,87 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
 const { verifyToken, requireAdmin } = require('../middleware/auth');
-
 // ======================================================
-// GET - Récupérer les convoyeurs
-//
-// Exemple site sans block :
-// GET /api/convoyeurs?societe_id=1&branch_id=null
-//
-// Exemple block :
-// GET /api/convoyeurs?societe_id=1&branch_id=12
+// Fonctions utilitaires
+// ======================================================
+// Verifier si une valeur est un identifiant numerique positif
+function isValidId(value) {
+  return Number.isInteger(Number(value)) && Number(value) > 0;
+}
+// Nettoyer les URL : une valeur vide devient NULL
+function cleanUrl(value) {
+  if (value === undefined) return undefined;
+  if (value === null || String(value).trim() === '') return null;
+  return String(value).trim();
+}
+// ======================================================
+// GET - Recuperer les convoyeurs d'un site ou d'un bloc
+// Admin et technicien autorises
 // ======================================================
 router.get('/', verifyToken, async (req, res) => {
   try {
     const { societe_id, branch_id } = req.query;
-
-    if (!societe_id) {
+    // Le site est obligatoire
+    if (!isValidId(societe_id)) {
       return res.status(400).json({
-        message: 'societe_id est obligatoire.',
+        message: 'ID du site invalide ou manquant.',
       });
     }
-
-    let query = `
+    let sql = `
       SELECT
-        c.id,
-        c.societe_id,
-        c.branch_id,
-        c.nom,
-        c.schema_image_url,
-        c.qr_code_url,
-        c.image_url,
-        c.latitude,
-        c.longitude,
-        c.created_at
-      FROM convoyeurs c
-      WHERE c.societe_id = ?
+        id,
+        societe_id,
+        branch_id,
+        nom,
+        schema_image_url,
+        qr_code_url,
+        image_url,
+        latitude,
+        longitude,
+        created_at
+      FROM convoyeurs
+      WHERE societe_id = ?
     `;
-
-    const params = [societe_id];
-
-    // --------------------------------------------------
-    // Site sans block
-    // --------------------------------------------------
+    const params = [Number(societe_id)];
+    // Sans branch_id, recuperer les convoyeurs directement rattaches au site
     if (
       branch_id === undefined ||
       branch_id === null ||
-      branch_id === 'null' ||
-      branch_id === ''
+      branch_id === '' ||
+      branch_id === 'null'
     ) {
-      query += ` AND c.branch_id IS NULL`;
-    }
-
-    // --------------------------------------------------
-    // Convoyeurs d'un block
-    // --------------------------------------------------
-    else {
-      const branchIdNumber = Number(branch_id);
-
-      if (!Number.isInteger(branchIdNumber) || branchIdNumber <= 0) {
+      sql += ' AND branch_id IS NULL';
+    } else {
+      if (!isValidId(branch_id)) {
         return res.status(400).json({
-          message: 'branch_id invalide.',
+          message: 'ID du bloc invalide.',
         });
       }
-
-      query += ` AND c.branch_id = ?`;
-      params.push(branchIdNumber);
+      sql += ' AND branch_id = ?';
+      params.push(Number(branch_id));
     }
-
-    query += ` ORDER BY c.nom ASC`;
-
-    const [rows] = await pool.query(query, params);
-
-    res.json(rows);
+    sql += ' ORDER BY nom ASC';
+    const [rows] = await pool.query(sql, params);
+    return res.json(rows);
   } catch (error) {
     console.error('Erreur GET /api/convoyeurs :', error);
-
-    res.status(500).json({
+    return res.status(500).json({
       message: 'Erreur lors du chargement des convoyeurs.',
     });
   }
 });
-
 // ======================================================
-// GET - Récupérer un convoyeur par son ID
-//
-// Exemple :
-// GET /api/convoyeurs/2
-//
-// Utilisé notamment par ReportsMenu.jsx pour récupérer
-// les informations et la position GPS du convoyeur.
+// GET - Recuperer un convoyeur par son ID
+// Admin et technicien autorises
 // ======================================================
 router.get('/:id', verifyToken, async (req, res) => {
   try {
     const convoyeurId = Number(req.params.id);
-
-    // --------------------------------------------------
-    // Validation ID
-    // --------------------------------------------------
-    if (!Number.isInteger(convoyeurId) || convoyeurId <= 0) {
+    if (!isValidId(convoyeurId)) {
       return res.status(400).json({
         message: 'ID du convoyeur invalide.',
       });
     }
-
-    // --------------------------------------------------
-    // Récupérer le convoyeur
-    // --------------------------------------------------
     const [rows] = await pool.query(
       `
         SELECT
@@ -126,34 +102,24 @@ router.get('/:id', verifyToken, async (req, res) => {
       `,
       [convoyeurId]
     );
-
-    // --------------------------------------------------
-    // Convoyeur introuvable
-    // --------------------------------------------------
     if (rows.length === 0) {
       return res.status(404).json({
         message: 'Convoyeur introuvable.',
       });
     }
-
-    res.json(rows[0]);
+    return res.json(rows[0]);
   } catch (error) {
-    console.error(
-      'Erreur GET /api/convoyeurs/:id :',
-      error
-    );
-
-    res.status(500).json({
-      message: 'Erreur lors de la récupération du convoyeur.',
+    console.error('Erreur GET /api/convoyeurs/:id :', error);
+    return res.status(500).json({
+      message: 'Erreur lors du chargement du convoyeur.',
     });
   }
 });
-
 // ======================================================
 // POST - Ajouter un convoyeur
-// Admin uniquement
+// Admin et technicien autorises
 // ======================================================
-router.post('/', verifyToken, requireAdmin, async (req, res) => {
+router.post('/', verifyToken, async (req, res) => {
   try {
     const {
       societe_id,
@@ -163,105 +129,68 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
       qr_code_url,
       image_url,
     } = req.body;
-
-    // --------------------------------------------------
-    // Validation société
-    // --------------------------------------------------
-    if (!societe_id) {
+    // Verifier les champs obligatoires
+    if (!isValidId(societe_id)) {
       return res.status(400).json({
-        message: 'societe_id est obligatoire.',
+        message: 'Un ID de site valide est obligatoire.',
       });
     }
-
-    // --------------------------------------------------
-    // Validation nom
-    // --------------------------------------------------
-    if (!nom || !nom.trim()) {
+    if (typeof nom !== 'string' || !nom.trim()) {
       return res.status(400).json({
         message: 'Le nom du convoyeur est obligatoire.',
       });
     }
-
-    const societeIdNumber = Number(societe_id);
-
-    if (!Number.isInteger(societeIdNumber) || societeIdNumber <= 0) {
-      return res.status(400).json({
-        message: 'societe_id invalide.',
-      });
-    }
-
-    // --------------------------------------------------
-    // branch_id peut être NULL
-    //
-    // NULL = convoyeur directement rattaché au site
-    // ID   = convoyeur rattaché à un block
-    // --------------------------------------------------
-    let branchIdValue = null;
-
+    const siteId = Number(societe_id);
+    const convoyeurNom = nom.trim();
+    // Le convoyeur peut etre rattache directement au site
+    // ou a un bloc precis
+    let branchId = null;
     if (
       branch_id !== undefined &&
       branch_id !== null &&
       branch_id !== '' &&
       branch_id !== 'null'
     ) {
-      const branchIdNumber = Number(branch_id);
-
-      if (!Number.isInteger(branchIdNumber) || branchIdNumber <= 0) {
+      if (!isValidId(branch_id)) {
         return res.status(400).json({
-          message: 'branch_id invalide.',
+          message: 'ID du bloc invalide.',
         });
       }
-
-      // ------------------------------------------------
-      // Vérifier que le block appartient bien au site
-      // ------------------------------------------------
-      const [branchRows] = await pool.query(
+      branchId = Number(branch_id);
+    }
+    // Verifier que le site existe
+    const [sites] = await pool.query(
+      'SELECT id FROM societes WHERE id = ? LIMIT 1',
+      [siteId]
+    );
+    if (sites.length === 0) {
+      return res.status(404).json({
+        message: 'Site introuvable.',
+      });
+    }
+    // Si un bloc est fourni, verifier qu'il appartient au site
+    if (branchId !== null) {
+      const [branches] = await pool.query(
         `
           SELECT id
           FROM branches
-          WHERE id = ?
-            AND societe_id = ?
+          WHERE id = ? AND societe_id = ?
           LIMIT 1
         `,
-        [branchIdNumber, societeIdNumber]
+        [branchId, siteId]
       );
-
-      if (branchRows.length === 0) {
+      if (branches.length === 0) {
         return res.status(400).json({
-          message: 'Le block sélectionné n’appartient pas à ce site.',
+          message: 'Le bloc selectionne n’appartient pas a ce site.',
         });
       }
-
-      branchIdValue = branchIdNumber;
     }
-
-    // --------------------------------------------------
-    // Nettoyage des valeurs
-    // --------------------------------------------------
-    const convoyeurNom = nom.trim();
-
-    const schemaUrl =
-      schema_image_url && String(schema_image_url).trim()
-        ? String(schema_image_url).trim()
-        : null;
-
-    const qrUrl =
-      qr_code_url && String(qr_code_url).trim()
-        ? String(qr_code_url).trim()
-        : null;
-
-    const imageUrl =
-      image_url && String(image_url).trim()
-        ? String(image_url).trim()
-        : null;
-
-    // --------------------------------------------------
-    // INSERT
-    // --------------------------------------------------
+    const schemaUrl = cleanUrl(schema_image_url) ?? null;
+    const qrUrl = cleanUrl(qr_code_url) ?? null;
+    const imageUrl = cleanUrl(image_url) ?? null;
     const [result] = await pool.query(
       `
-        INSERT INTO convoyeurs
-        (
+        INSERT INTO convoyeurs (
           societe_id,
           branch_id,
           nom,
@@ -272,18 +201,14 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
         VALUES (?, ?, ?, ?, ?, ?)
       `,
       [
-        societeIdNumber,
-        branchIdValue,
+        siteId,
+        branchId,
         convoyeurNom,
         schemaUrl,
         qrUrl,
         imageUrl,
       ]
     );
-
-    // --------------------------------------------------
-    // Retourner le convoyeur créé
-    // --------------------------------------------------
     const [rows] = await pool.query(
       `
         SELECT
@@ -299,80 +224,77 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
           created_at
         FROM convoyeurs
         WHERE id = ?
-        LIMIT 1
       `,
       [result.insertId]
     );
-
-    res.status(201).json(rows[0]);
+    return res.status(201).json({
+      message: 'Convoyeur ajoute avec succes.',
+      convoyeur: rows[0],
+    });
   } catch (error) {
     console.error('Erreur POST /api/convoyeurs :', error);
-
-    res.status(500).json({
+    return res.status(500).json({
       message: "Erreur lors de l'ajout du convoyeur.",
     });
   }
 });
-
 // ======================================================
-// PUT - Modifier un convoyeur
+// PUT - Modifier les informations d'un convoyeur
+// Admin uniquement
 // ======================================================
-router.put('/:id', verifyToken, async (req, res) => {
+router.put('/:id', verifyToken, requireAdmin, async (req, res) => {
   try {
-    const { nom, schema_image_url, qr_code_url, image_url } = req.body;
-
     const convoyeurId = Number(req.params.id);
-
-    if (!Number.isInteger(convoyeurId) || convoyeurId <= 0) {
+    const {
+      nom,
+      schema_image_url,
+      qr_code_url,
+      image_url,
+    } = req.body;
+    if (!isValidId(convoyeurId)) {
       return res.status(400).json({
         message: 'ID du convoyeur invalide.',
       });
     }
-
-    if (!nom || !nom.trim()) {
+    if (typeof nom !== 'string' || !nom.trim()) {
       return res.status(400).json({
         message: 'Le nom du convoyeur est obligatoire.',
       });
     }
-
-    // --------------------------------------------------
-    // Vérifier existence
-    // --------------------------------------------------
+    // Recuperer les informations actuelles
     const [existingRows] = await pool.query(
       `
-        SELECT id, image_url
+        SELECT
+          id,
+          schema_image_url,
+          qr_code_url,
+          image_url
         FROM convoyeurs
         WHERE id = ?
         LIMIT 1
       `,
       [convoyeurId]
     );
-
     if (existingRows.length === 0) {
       return res.status(404).json({
         message: 'Convoyeur introuvable.',
       });
     }
-
+    const existing = existingRows[0];
+    // Conserver les anciennes images si les champs ne sont pas envoyes.
+    // Une chaine vide ou NULL permet de supprimer une image existante.
     const schemaUrl =
-      schema_image_url && String(schema_image_url).trim()
-        ? String(schema_image_url).trim()
-        : null;
-
+      schema_image_url === undefined
+        ? existing.schema_image_url
+        : cleanUrl(schema_image_url);
     const qrUrl =
-      qr_code_url && String(qr_code_url).trim()
-        ? String(qr_code_url).trim()
-        : null;
-
-    // image_url non envoyee => on garde l'image actuelle
-    // image_url vide / null   => on retire l'image
+      qr_code_url === undefined
+        ? existing.qr_code_url
+        : cleanUrl(qr_code_url);
     const imageUrl =
       image_url === undefined
-        ? existingRows[0].image_url
-        : image_url && String(image_url).trim()
-          ? String(image_url).trim()
-          : null;
-
+        ? existing.image_url
+        : cleanUrl(image_url);
     await pool.query(
       `
         UPDATE convoyeurs
@@ -391,8 +313,7 @@ router.put('/:id', verifyToken, async (req, res) => {
         convoyeurId,
       ]
     );
-
-    const [rows] = await pool.query(
+    const [updatedRows] = await pool.query(
       `
         SELECT
           id,
@@ -407,150 +328,91 @@ router.put('/:id', verifyToken, async (req, res) => {
           created_at
         FROM convoyeurs
         WHERE id = ?
-        LIMIT 1
       `,
       [convoyeurId]
     );
-
-    res.json(rows[0]);
+    return res.json({
+      message: 'Convoyeur modifie avec succes.',
+      convoyeur: updatedRows[0],
+    });
   } catch (error) {
     console.error('Erreur PUT /api/convoyeurs/:id :', error);
-
-    res.status(500).json({
-      message: 'Erreur lors de la mise à jour du convoyeur.',
+    return res.status(500).json({
+      message: 'Erreur lors de la modification du convoyeur.',
     });
   }
 });
-
 // ======================================================
-// PUT - Enregistrer / mettre à jour la position GPS
-// ======================================================
-//
-// Exemple :
-// PUT /api/convoyeurs/15/location
-//
-// Body :
-// {
-//   "latitude": 33.5731104,
-//   "longitude": -7.5898434
-// }
+// PUT - Mettre a jour la position GPS d'un convoyeur
+// Admin et technicien autorises
 // ======================================================
 router.put('/:id/location', verifyToken, async (req, res) => {
   try {
     const convoyeurId = Number(req.params.id);
     const { latitude, longitude } = req.body;
-
-    // --------------------------------------------------
-    // Validation ID
-    // --------------------------------------------------
-    if (!Number.isInteger(convoyeurId) || convoyeurId <= 0) {
+    if (!isValidId(convoyeurId)) {
       return res.status(400).json({
         message: 'ID du convoyeur invalide.',
       });
     }
-
-    // --------------------------------------------------
-    // Validation latitude
-    // --------------------------------------------------
-    const latitudeNumber = Number(latitude);
-
     if (
-      !Number.isFinite(latitudeNumber) ||
-      latitudeNumber < -90 ||
-      latitudeNumber > 90
+      latitude === undefined ||
+      latitude === null ||
+      latitude === '' ||
+      longitude === undefined ||
+      longitude === null ||
+      longitude === ''
     ) {
       return res.status(400).json({
-        message: 'Latitude invalide.',
+        message: 'La latitude et la longitude sont obligatoires.',
       });
     }
-
-    // --------------------------------------------------
-    // Validation longitude
-    // --------------------------------------------------
-    const longitudeNumber = Number(longitude);
-
+    const lat = Number(latitude);
+    const lon = Number(longitude);
     if (
-      !Number.isFinite(longitudeNumber) ||
-      longitudeNumber < -180 ||
-      longitudeNumber > 180
+      !Number.isFinite(lat) ||
+      lat < -90 ||
+      lat > 90 ||
+      !Number.isFinite(lon) ||
+      lon < -180 ||
+      lon > 180
     ) {
       return res.status(400).json({
-        message: 'Longitude invalide.',
+        message: 'Les coordonnees GPS sont invalides.',
       });
     }
-
-    // --------------------------------------------------
-    // Vérifier existence du convoyeur
-    // --------------------------------------------------
     const [existingRows] = await pool.query(
-      `
-        SELECT id
-        FROM convoyeurs
-        WHERE id = ?
-        LIMIT 1
-      `,
+      'SELECT id FROM convoyeurs WHERE id = ? LIMIT 1',
       [convoyeurId]
     );
-
     if (existingRows.length === 0) {
       return res.status(404).json({
         message: 'Convoyeur introuvable.',
       });
     }
-
-    // --------------------------------------------------
-    // Enregistrer la position
-    // --------------------------------------------------
     await pool.query(
       `
         UPDATE convoyeurs
-        SET
-          latitude = ?,
-          longitude = ?
+        SET latitude = ?, longitude = ?
         WHERE id = ?
       `,
-      [
-        latitudeNumber,
-        longitudeNumber,
-        convoyeurId,
-      ]
+      [lat, lon, convoyeurId]
     );
-
-    // --------------------------------------------------
-    // Retourner le convoyeur avec sa position
-    // --------------------------------------------------
-    const [rows] = await pool.query(
-      `
-        SELECT
-          id,
-          societe_id,
-          branch_id,
-          nom,
-          schema_image_url,
-          qr_code_url,
-          latitude,
-          longitude,
-          created_at
-        FROM convoyeurs
-        WHERE id = ?
-        LIMIT 1
-      `,
-      [convoyeurId]
-    );
-
-    res.json(rows[0]);
+    return res.json({
+      message: 'Position GPS mise a jour avec succes.',
+      latitude: lat,
+      longitude: lon,
+    });
   } catch (error) {
     console.error(
       'Erreur PUT /api/convoyeurs/:id/location :',
       error
     );
-
-    res.status(500).json({
-      message: 'Erreur lors de l’enregistrement de la position.',
+    return res.status(500).json({
+      message: 'Erreur lors de la mise a jour de la position GPS.',
     });
   }
 });
-
 // ======================================================
 // DELETE - Supprimer un convoyeur
 // Admin uniquement
@@ -558,44 +420,32 @@ router.put('/:id/location', verifyToken, async (req, res) => {
 router.delete('/:id', verifyToken, requireAdmin, async (req, res) => {
   try {
     const convoyeurId = Number(req.params.id);
-
-    if (!Number.isInteger(convoyeurId) || convoyeurId <= 0) {
+    if (!isValidId(convoyeurId)) {
       return res.status(400).json({
         message: 'ID du convoyeur invalide.',
       });
     }
-
-    const [existingRows] = await pool.query(
-      `
-        SELECT id
-        FROM convoyeurs
-        WHERE id = ?
-        LIMIT 1
-      `,
+    const [rows] = await pool.query(
+      'SELECT id FROM convoyeurs WHERE id = ? LIMIT 1',
       [convoyeurId]
     );
-
-    if (existingRows.length === 0) {
+    if (rows.length === 0) {
       return res.status(404).json({
         message: 'Convoyeur introuvable.',
       });
     }
-
     await pool.query(
       'DELETE FROM convoyeurs WHERE id = ?',
       [convoyeurId]
     );
-
-    res.json({
-      message: 'Convoyeur supprimé avec succès.',
+    return res.json({
+      message: 'Convoyeur supprime avec succes.',
     });
   } catch (error) {
     console.error('Erreur DELETE /api/convoyeurs/:id :', error);
-
-    res.status(500).json({
+    return res.status(500).json({
       message: 'Erreur lors de la suppression du convoyeur.',
     });
   }
 });
-
 module.exports = router;

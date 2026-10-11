@@ -572,7 +572,7 @@ function NodeMenu() {
                     AJOUTER UN BLOCK
                     ADMIN UNIQUEMENT
                 ============================================== */}
-                {isAdmin && (
+                {true && (
                   <button
                     className="action-option"
                     onClick={openAddBlock}
@@ -657,7 +657,7 @@ function NodeMenu() {
                         AJOUTER UN CONVOYEUR
                         ADMIN UNIQUEMENT
                     ========================================== */}
-                    {isAdmin && (
+                    {true && (
                       <button
                         className="action-option"
                         onClick={openAddConvoyeur}
@@ -763,7 +763,7 @@ function NodeMenu() {
       {/* ======================================================
           MODAL AJOUTER UN BLOCK
       ====================================================== */}
-      {showAddBlock && isAdmin && (
+      {showAddBlock && (
         <div
           className="modal-overlay"
           onClick={closeAddBlock}
@@ -845,7 +845,7 @@ function NodeMenu() {
       {/* ======================================================
           MODAL AJOUTER UN CONVOYEUR
       ====================================================== */}
-      {showAddConvoyeur && isAdmin && (
+      {showAddConvoyeur && (
         <div
           className="modal-overlay"
           onClick={closeAddConvoyeur}

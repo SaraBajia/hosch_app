@@ -804,16 +804,14 @@ function Archives() {
             <div className="modal-actions">
 
               {/* MODIFIER LE RAPPORT */}
-              <button
-                className="modal-edit"
-                onClick={() =>
-                  handleEditRapport(
-                    selectedRapport
-                  )
-                }
-              >
-                Modifier le rapport
-              </button>
+              {isAdmin && (
+                <button
+                  className="modal-edit"
+                  onClick={() => handleEditRapport(selectedRapport)}
+                >
+                  Modifier le rapport
+                </button>
+              )}
 
               <button
                 className="modal-cancel"

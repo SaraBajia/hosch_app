@@ -3,10 +3,8 @@ const router = express.Router();
 const pool = require('../config/db');
 const { verifyToken, requireAdmin } = require('../middleware/auth');
 // ======================================================
-// GET - Recuperer les branches d'un site (ou les sous-branches
-// d'une branche precise), avec pour chacune :
-//   - children_count    : nombre de sous-branches directes
-//   - convoyeurs_count  : nombre de convoyeurs directement rattaches
+// GET - Recuperer les branches d'un site
+// ou les sous-branches d'une branche precise
 // URL : GET /api/branches?societe_id=1&parent_branch_id=null
 // ======================================================
 router.get('/', verifyToken, async (req, res) => {
@@ -26,11 +24,13 @@ router.get('/', verifyToken, async (req, res) => {
         b.image_url,
         b.created_at,
         (
-          SELECT COUNT(*) FROM branches b2
+          SELECT COUNT(*)
+          FROM branches b2
           WHERE b2.parent_branch_id = b.id
         ) AS children_count,
         (
-          SELECT COUNT(*) FROM convoyeurs c
+          SELECT COUNT(*)
+          FROM convoyeurs c
           WHERE c.branch_id = b.id
         ) AS convoyeurs_count
       FROM branches b
@@ -51,10 +51,7 @@ router.get('/', verifyToken, async (req, res) => {
     const [rows] = await pool.query(query, params);
     res.json(rows);
   } catch (error) {
-    console.error(
-      'Erreur GET /api/branches :',
-      error
-    );
+    console.error('Erreur GET /api/branches :', error);
     res.status(500).json({
       message: 'Erreur lors du chargement des branches.'
     });
@@ -98,26 +95,25 @@ router.get('/:id', verifyToken, async (req, res) => {
     }
     res.json(rows[0]);
   } catch (error) {
-    console.error(
-      'Erreur GET /api/branches/:id :',
-      error
-    );
+    console.error('Erreur GET /api/branches/:id :', error);
     res.status(500).json({
       message: 'Erreur lors de la recuperation de la branche.'
     });
   }
 });
 // ======================================================
-// POST - Ajouter une nouvelle branche (admin uniquement)
+// POST - Ajouter une nouvelle branche
+// Admin et technicien autorises
 // URL : POST /api/branches
 // Body :
 // {
 //   "societe_id": 1,
 //   "parent_branch_id": null,
-//   "nom": "PORT"
+//   "nom": "PORT",
+//   "image_url": null
 // }
 // ======================================================
-router.post('/', verifyToken, requireAdmin, async (req, res) => {
+router.post('/', verifyToken, async (req, res) => {
   try {
     const {
       societe_id,
@@ -130,14 +126,15 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
         message: 'societe_id est obligatoire.'
       });
     }
-    if (!nom || !nom.trim()) {
+    if (!nom || typeof nom !== 'string' || !nom.trim()) {
       return res.status(400).json({
         message: 'Le nom de la branche est obligatoire.'
       });
     }
     const branchName = nom.trim();
+    // Verifier que le site existe
     const [siteRows] = await pool.query(
-      `SELECT id, nom FROM societes WHERE id = ?`,
+      'SELECT id, nom FROM societes WHERE id = ?',
       [societe_id]
     );
     if (siteRows.length === 0) {
@@ -145,9 +142,14 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
         message: "Le site selectionne n'existe pas."
       });
     }
+    // Verifier la branche parente, si elle existe
     if (parent_branch_id !== null) {
       const [parentRows] = await pool.query(
-        `SELECT id FROM branches WHERE id = ? AND societe_id = ?`,
+        `
+        SELECT id
+        FROM branches
+        WHERE id = ? AND societe_id = ?
+        `,
         [parent_branch_id, societe_id]
       );
       if (parentRows.length === 0) {
@@ -156,16 +158,18 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
         });
       }
     }
+    // Verifier les doublons dans le meme niveau
     let duplicateQuery = `
-      SELECT id FROM branches
+      SELECT id
+      FROM branches
       WHERE societe_id = ?
-      AND LOWER(TRIM(nom)) = LOWER(TRIM(?))
+        AND LOWER(TRIM(nom)) = LOWER(TRIM(?))
     `;
     const duplicateParams = [societe_id, branchName];
     if (parent_branch_id === null) {
-      duplicateQuery += ` AND parent_branch_id IS NULL`;
+      duplicateQuery += ' AND parent_branch_id IS NULL';
     } else {
-      duplicateQuery += ` AND parent_branch_id = ?`;
+      duplicateQuery += ' AND parent_branch_id = ?';
       duplicateParams.push(parent_branch_id);
     }
     const [existingRows] = await pool.query(
@@ -177,15 +181,26 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
         message: 'Cette branche existe deja dans ce site.'
       });
     }
+    // Image facultative
     const imageUrl =
       image_url && String(image_url).trim()
         ? String(image_url).trim()
         : null;
+    // Ajouter la branche
     const [result] = await pool.query(
-      `INSERT INTO branches (societe_id, parent_branch_id, nom, image_url)
-       VALUES (?, ?, ?, ?)`,
-      [societe_id, parent_branch_id, branchName, imageUrl]
+      `
+      INSERT INTO branches
+        (societe_id, parent_branch_id, nom, image_url)
+      VALUES (?, ?, ?, ?)
+      `,
+      [
+        societe_id,
+        parent_branch_id,
+        branchName,
+        imageUrl
+      ]
     );
+    // Recuperer la branche ajoutee
     const [newBranchRows] = await pool.query(
       `
       SELECT
@@ -200,7 +215,7 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
       `,
       [result.insertId]
     );
-    res.status(201).json({
+    return res.status(201).json({
       message: 'Branche ajoutee avec succes.',
       branch: newBranchRows[0]
     });
@@ -211,29 +226,32 @@ router.post('/', verifyToken, requireAdmin, async (req, res) => {
         message: 'Cette branche existe deja dans ce site.'
       });
     }
-    res.status(500).json({
+    return res.status(500).json({
       message: "Erreur lors de l'ajout de la branche."
     });
   }
 });
 // ======================================================
 // PUT - Modifier une branche
+// Admin uniquement
 // URL : PUT /api/branches/:id
 // ======================================================
-router.put('/:id', verifyToken, async (req, res) => {
+router.put('/:id', verifyToken, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { nom, image_url } = req.body;
-    if (!nom || !nom.trim()) {
+    if (!nom || typeof nom !== 'string' || !nom.trim()) {
       return res.status(400).json({
         message: 'Le nom de la branche est obligatoire.'
       });
     }
     const branchName = nom.trim();
     const [branchRows] = await pool.query(
-      `SELECT id, societe_id, parent_branch_id, image_url
-       FROM branches
-       WHERE id = ?`,
+      `
+      SELECT id, societe_id, parent_branch_id, image_url
+      FROM branches
+      WHERE id = ?
+      `,
       [id]
     );
     if (branchRows.length === 0) {
@@ -243,11 +261,13 @@ router.put('/:id', verifyToken, async (req, res) => {
     }
     const societeId = branchRows[0].societe_id;
     const parentBranchId = branchRows[0].parent_branch_id;
+    // Eviter les doublons
     let duplicateQuery = `
-      SELECT id FROM branches
+      SELECT id
+      FROM branches
       WHERE societe_id = ?
-      AND LOWER(TRIM(nom)) = LOWER(TRIM(?))
-      AND id <> ?
+        AND LOWER(TRIM(nom)) = LOWER(TRIM(?))
+        AND id <> ?
     `;
     const duplicateParams = [
       societeId,
@@ -255,9 +275,9 @@ router.put('/:id', verifyToken, async (req, res) => {
       id
     ];
     if (parentBranchId === null) {
-      duplicateQuery += ` AND parent_branch_id IS NULL`;
+      duplicateQuery += ' AND parent_branch_id IS NULL';
     } else {
-      duplicateQuery += ` AND parent_branch_id = ?`;
+      duplicateQuery += ' AND parent_branch_id = ?';
       duplicateParams.push(parentBranchId);
     }
     const [duplicateRows] = await pool.query(
@@ -269,8 +289,8 @@ router.put('/:id', verifyToken, async (req, res) => {
         message: 'Cette branche existe deja dans ce site.'
       });
     }
-    // image_url non envoyee => on garde l'image actuelle
-    // image_url vide / null   => on retire l'image
+    // Image non envoyee : conserver l'image actuelle
+    // Image vide ou null : supprimer l'image
     const imageUrl =
       image_url === undefined
         ? branchRows[0].image_url
@@ -278,7 +298,11 @@ router.put('/:id', verifyToken, async (req, res) => {
           ? String(image_url).trim()
           : null;
     await pool.query(
-      `UPDATE branches SET nom = ?, image_url = ? WHERE id = ?`,
+      `
+      UPDATE branches
+      SET nom = ?, image_url = ?
+      WHERE id = ?
+      `,
       [branchName, imageUrl, id]
     );
     const [updatedRows] = await pool.query(
@@ -295,29 +319,27 @@ router.put('/:id', verifyToken, async (req, res) => {
       `,
       [id]
     );
-    res.json({
+    return res.json({
       message: 'Branche modifiee avec succes.',
       branch: updatedRows[0]
     });
   } catch (error) {
-    console.error(
-      'Erreur PUT /api/branches/:id :',
-      error
-    );
-    res.status(500).json({
+    console.error('Erreur PUT /api/branches/:id :', error);
+    return res.status(500).json({
       message: 'Erreur lors de la modification de la branche.'
     });
   }
 });
 // ======================================================
-// DELETE - Supprimer une branche (admin uniquement)
+// DELETE - Supprimer une branche
+// Admin uniquement
 // URL : DELETE /api/branches/:id
 // ======================================================
 router.delete('/:id', verifyToken, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const [rows] = await pool.query(
-      `SELECT id FROM branches WHERE id = ?`,
+      'SELECT id FROM branches WHERE id = ?',
       [id]
     );
     if (rows.length === 0) {
@@ -326,18 +348,15 @@ router.delete('/:id', verifyToken, requireAdmin, async (req, res) => {
       });
     }
     await pool.query(
-      `DELETE FROM branches WHERE id = ?`,
+      'DELETE FROM branches WHERE id = ?',
       [id]
     );
-    res.json({
+    return res.json({
       message: 'Branche supprimee avec succes.'
     });
   } catch (error) {
-    console.error(
-      'Erreur DELETE /api/branches/:id :',
-      error
-    );
-    res.status(500).json({
+    console.error('Erreur DELETE /api/branches/:id :', error);
+    return res.status(500).json({
       message: 'Erreur lors de la suppression de la branche.'
     });
   }

@@ -128,6 +128,7 @@ function Explorer() {
   // OUVRIR MODAL MODIFICATION
   // ============================================================
   const openEditModal = (block) => {
+    if (!isAdmin) return;
     setEditingBlock(block);
     setNewBlockName(block.nom || '');
     setNewBlockImageFile(null);
@@ -152,6 +153,7 @@ function Explorer() {
   // ============================================================
   const handleAddBlock = async (e) => {
     e.preventDefault();
+    if (editingBlock && !isAdmin) return;
     if (!newBlockName.trim()) {
       setError('Veuillez saisir le nom du block.');
       return;
@@ -351,7 +353,7 @@ function Explorer() {
                 Blocks de {nodeName || '...'}
               </h1>
             </div>
-            {isAdmin && (
+            {true && (
               <button
                 className="add-button"
                 onClick={openAddModal}
@@ -460,15 +462,17 @@ function Explorer() {
                         ACTIONS
                     ================================================== */}
                     <div className="card-actions">
-                      <button
-                        className="card-action"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEditModal(block);
-                        }}
-                      >
-                        Modifier
-                      </button>
+                      {isAdmin && (
+                        <button
+                          className="card-action"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEditModal(block);
+                          }}
+                        >
+                          Modifier
+                        </button>
+                      )}
                       {isAdmin && (
                         <button
                           className="card-action danger"

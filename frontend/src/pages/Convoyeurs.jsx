@@ -53,7 +53,7 @@ function ConvoyeursList() {
   const [error, setError] = useState('');
 
   const [showModal, setShowModal] = useState(
-    isAdmin && location.state?.openAddModal === true
+    location.state?.openAddModal === true
   );
 
   const [newConvoyeurName, setNewConvoyeurName] =
@@ -221,6 +221,7 @@ function ConvoyeursList() {
   // OUVRIR MODAL EN MODE MODIFICATION
   // ======================================================
   const openEditModal = (convoyeur) => {
+    if (!isAdmin) return;
     setEditingConvoyeur(convoyeur);
     setNewConvoyeurName(convoyeur.nom || '');
     setNewConvoyeurImageFile(null);
@@ -249,6 +250,7 @@ function ConvoyeursList() {
   // ======================================================
   const handleAddConvoyeur = async (e) => {
     e.preventDefault();
+    if (editingConvoyeur && !isAdmin) return;
 
     if (!newConvoyeurName.trim()) {
       return;
@@ -550,7 +552,7 @@ function ConvoyeursList() {
                 Archives
               </button>
 
-              {isAdmin && (
+              {true && (
                 <button
                   className="add-button"
                   onClick={openAddModal}
@@ -668,16 +670,14 @@ function ConvoyeursList() {
 
                     {/* NOUVEAU : ACTIONS */}
                     <div className="card-actions">
-                      <button
-                        className="card-action"
-                        onClick={() =>
-                          openEditModal(
-                            convoyeur
-                          )
-                        }
-                      >
-                        Modifier
-                      </button>
+                      {isAdmin && (
+                        <button
+                          className="card-action"
+                          onClick={() => openEditModal(convoyeur)}
+                        >
+                          Modifier
+                        </button>
+                      )}
 
                       {isAdmin && (
                         <button
