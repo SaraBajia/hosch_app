@@ -30,6 +30,19 @@ function NavigationMenu() {
     ? siteIdMatch[1]
     : null;
   // ------------------------------------------------------------
+  // تذكّر آخر site تم فتحه
+  // (لاستعماله عند الضغط على Blocks / Convoyeurs من صفحة Sites)
+  // ------------------------------------------------------------
+  useEffect(() => {
+    if (siteId) {
+      try {
+        localStorage.setItem('lastSiteId', siteId);
+      } catch (error) {
+        // localStorage غير متاح
+      }
+    }
+  }, [siteId]);
+  // ------------------------------------------------------------
   // إغلاق القائمة عند تغيير الصفحة
   // ------------------------------------------------------------
   useEffect(() => {
@@ -94,11 +107,27 @@ function NavigationMenu() {
   const isConvoyeursPage =
     location.pathname.includes('/convoyeurs');
   // ------------------------------------------------------------
+  // SITE CIBLE
+  // - site de l'URL actuelle
+  // - sinon dernier site ouvert
+  // ------------------------------------------------------------
+  const getTargetSiteId = () => {
+    if (siteId) {
+      return siteId;
+    }
+    try {
+      return localStorage.getItem('lastSiteId');
+    } catch (error) {
+      return null;
+    }
+  };
+  // ------------------------------------------------------------
   // NAVIGATION VERS LES BLOCKS
   // ------------------------------------------------------------
   const goToBlocks = () => {
-    if (siteId) {
-      goTo(`/sites/${siteId}/blocks`);
+    const targetSiteId = getTargetSiteId();
+    if (targetSiteId) {
+      goTo(`/sites/${targetSiteId}/blocks`);
       return;
     }
     // Si aucun site n'est sélectionné
@@ -108,8 +137,9 @@ function NavigationMenu() {
   // NAVIGATION VERS LES CONVOYEURS
   // ------------------------------------------------------------
   const goToConvoyeurs = () => {
-    if (siteId) {
-      goTo(`/sites/${siteId}/convoyeurs`);
+    const targetSiteId = getTargetSiteId();
+    if (targetSiteId) {
+      goTo(`/sites/${targetSiteId}/convoyeurs`);
       return;
     }
     // Si aucun site n'est sélectionné
@@ -119,27 +149,30 @@ function NavigationMenu() {
     <>
       {/* ======================================================
           BOUTON MENU
+          (visible seulement quand le menu est fermé)
       ====================================================== */}
-      <button
-        className="global-menu-button"
-        onClick={() => setIsOpen(true)}
-        title="Menu de navigation"
-        aria-label="Ouvrir le menu"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="20"
-          height="20"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
+      {!isOpen && (
+        <button
+          className="global-menu-button"
+          onClick={() => setIsOpen(true)}
+          title="Menu de navigation"
+          aria-label="Ouvrir le menu"
         >
-          <path d="M4 6h16" />
-          <path d="M4 12h16" />
-          <path d="M4 18h16" />
-        </svg>
-      </button>
+          <svg
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          >
+            <path d="M4 6h16" />
+            <path d="M4 12h16" />
+            <path d="M4 18h16" />
+          </svg>
+        </button>
+      )}
       {/* ======================================================
           OVERLAY
       ====================================================== */}
@@ -665,6 +698,17 @@ function NavigationMenu() {
           }
           .navigation-sidebar {
             width: 280px;
+          }
+          /* Décaler le logo pour qu'il soit à côté du bouton menu
+             (et non en dessous) sur mobile */
+          .sites-header,
+          .ex-header,
+          .documents-header,
+          .nm-header,
+          .rm-header,
+          .rf-header,
+          .ar-header {
+            padding-left: 44px !important;
           }
         }
       `}</style>

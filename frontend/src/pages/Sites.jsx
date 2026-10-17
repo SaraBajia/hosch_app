@@ -22,6 +22,7 @@ function Sites() {
   const [editingSite, setEditingSite] = useState(null);
   const [newSiteImageFile, setNewSiteImageFile] = useState(null);
   const [removeSiteImage, setRemoveSiteImage] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
 
   const user = JSON.parse(
     localStorage.getItem('user') ||
@@ -244,6 +245,24 @@ function Sites() {
     navigate('/login');
   };
 
+  // ============================================================
+  // RECHERCHE
+  // ============================================================
+  const normalizeText = (text) =>
+    String(text || '')
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .trim();
+
+  const normalizedSearch = normalizeText(searchTerm);
+
+  const filteredSites = normalizedSearch
+    ? sites.filter((item) =>
+        normalizeText(item.nom).includes(normalizedSearch)
+      )
+    : sites;
+
   return (
     <div className="sites-page">
 
@@ -429,6 +448,63 @@ function Sites() {
           </div>
 
           {/* ==================================================
+              RECHERCHE
+          ================================================== */}
+
+          <div className="list-search-bar">
+            <svg
+              className="list-search-icon"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="M21 21l-4.3-4.3" />
+            </svg>
+
+            <input
+              type="text"
+              className="list-search-input"
+              placeholder="Rechercher un site..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setSearchTerm('');
+              }}
+              autoComplete="off"
+              spellCheck={false}
+            />
+
+            {searchTerm && (
+              <button
+                type="button"
+                className="list-search-clear"
+                onClick={() => setSearchTerm('')}
+                title="Effacer la recherche"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M18 6L6 18" />
+                  <path d="M6 6l12 12" />
+                </svg>
+              </button>
+            )}
+          </div>
+
+          {/* ==================================================
               ERROR
               ================================================== */}
 
@@ -458,7 +534,7 @@ function Sites() {
 
             <div className="sites-grid">
 
-              {sites.map((site) => {
+              {filteredSites.map((site) => {
 
                 const siteName =
                   site.nom?.trim().toUpperCase();
@@ -632,6 +708,13 @@ function Sites() {
 
                 );
               })}
+
+              {sites.length > 0 &&
+                filteredSites.length === 0 && (
+                  <p className="empty-text">
+                    Aucun résultat pour « {searchTerm} ».
+                  </p>
+                )}
 
               {sites.length === 0 && !loading && (
 
@@ -1844,6 +1927,77 @@ function Sites() {
               8px;
           }
 
+        }
+
+        /* ==================================================
+           RECHERCHE
+        ================================================== */
+
+        .list-search-bar {
+          position: relative;
+          display: flex;
+          align-items: center;
+          max-width: 420px;
+          margin: -16px 0 28px 44px;
+        }
+
+        .list-search-icon {
+          position: absolute;
+          left: 14px;
+          color: #6d7076;
+          pointer-events: none;
+        }
+
+        .list-search-input {
+          width: 100%;
+          height: 44px;
+          padding: 0 42px 0 40px;
+          border: 1px solid rgba(255,255,255,0.08);
+          border-radius: 8px;
+          background: rgba(17,19,23,0.8);
+          color: #e9e9e9;
+          font-size: 12px;
+          font-family: inherit;
+          outline: none;
+          transition: all 0.2s ease;
+        }
+
+        .list-search-input::placeholder {
+          color: #55585d;
+        }
+
+        .list-search-input:focus {
+          border-color: rgba(242,111,33,0.5);
+          box-shadow: 0 0 0 3px rgba(242,111,33,0.08);
+        }
+
+        .list-search-clear {
+          position: absolute;
+          right: 8px;
+          width: 28px;
+          height: 28px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border: 1px solid rgba(255,255,255,0.08);
+          border-radius: 6px;
+          background: transparent;
+          color: #85878b;
+          cursor: pointer;
+          transition: all 0.2s ease;
+        }
+
+        .list-search-clear:hover {
+          color: #e88989;
+          border-color: rgba(220,70,70,0.3);
+          background: rgba(220,70,70,0.06);
+        }
+
+        @media (max-width: 700px) {
+          .list-search-bar {
+            max-width: 100%;
+            margin: -8px 0 24px 0;
+          }
         }
 
       `}</style>
