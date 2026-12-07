@@ -152,9 +152,7 @@ Les captures d’écran illustrent les différentes fonctionnalités et les espa
 
 ## ⚙️ 5. Gestion des convoyeurs
 
-![Interface pour gérer les convoyeurs](screenshots/ajoutConvoyeur1.png)
-
-![Interface pour gérer le convoyeur](screenshots/ajoutConvoyeur2.png)
+![Interface pour gérer les convoyeurs](screenshots/ajoutConvoyeur3.png)
 
 ## 📁 6. Gestion des documents
 
