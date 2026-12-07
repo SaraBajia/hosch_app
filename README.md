@@ -236,9 +236,9 @@ Vérifier la configuration de l’URL de l’API afin que le Frontend puisse com
 ⸻
 
 # 📁 Organisation du projet
-´´´
+
+```
 hosch_app/
-│
 ├── backend/
 │   ├── config/
 │   ├── middleware/
@@ -246,7 +246,6 @@ hosch_app/
 │   ├── uploads/
 │   ├── server.js
 │   └── package.json
-│
 ├── frontend/
 │   ├── src/
 │   │   ├── assets/
@@ -254,13 +253,11 @@ hosch_app/
 │   │   ├── pages/
 │   │   └── utils/
 │   └── package.json
-│
 ├── database/
 │   ├── migration.sql
 │   ├── migration_v2.sql
 │   ├── migration_v3.sql
 │   └── schema.sql
-│
 ├── screenshots/
 │   ├── Bienvenue.png
 │   ├── login.png
@@ -274,11 +271,10 @@ hosch_app/
 │   ├── ajoutDocuments.png
 │   ├── documents.png
 │   └── archives.png
-│
 ├── documents.sql
 ├── .gitignore
 └── README.md
-´´´ 
+```
 ⸻
 
 # 🎯 Objectifs du projet
