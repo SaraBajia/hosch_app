@@ -127,34 +127,46 @@ Cette section présente les principales interfaces de l’application HOSCH Maro
 
 Les captures d’écran illustrent les différentes fonctionnalités et les espaces de gestion disponibles dans la plateforme.
 
-🔐 1. Authentification et création de compte
+## 🔐 1. Authentification et création de compte
 
-### 🔐 Interface de connexion
+###  Interface d'accueil
+
+![Interface d'accueil](screenshots/Bienvenue.png)
+
+###  Interface de connexion
 
 ![Interface de connexion](screenshots/login.png)
 
-Interface de création de compte
+###  Interface de création de compte
 
-🏠 2. Interface d’accueil
+![Interface pour creer un compte](screenshots/creer_compte.png)
 
-📍 3. Gestion des sites industriels
 
-🏗️ 4. Gestion des blocs
+## 📍 2. Gestion des sites industriels
 
-⚙️ 5. Gestion des convoyeurs
+![Interface pour gérer les sites](screenshots/sites.png)
 
-Ajout d’un convoyeur — Interface 1
+## 🏗️ 4. Gestion des blocks
 
-Ajout d’un convoyeur — Interface 2
+![Interface pour gérer les blocks](screenshots/blocks.png)
 
-Ajout d’un convoyeur — Interface 3
+## ⚙️ 5. Gestion des convoyeurs
 
-📁 6. Gestion des documents
+![Interface pour gérer les convoyeurs](screenshots/ajoutConvoyeur1.png)
 
-Consultation des documents
+![Interface pour gérer les convoyeurs](screenshots/ajoutConvoyeur2.png)
 
-📚 7. Archives
+## 📁 6. Gestion des documents
 
+### Consultation des documents
+![Interface pour consulter les documents](screenshots/documents.png)
+
+### Ajout des documents concernant chaque convoyeur
+
+![Interface pour ajouter les documents](screenshots/ajoutDocuments.png)
+
+## 📚 7. Archives
+![Interface pour consulter les archives](screenshots/archives.png)
 ⸻
 
 🎨 Interface utilisateur
