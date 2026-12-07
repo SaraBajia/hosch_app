@@ -236,7 +236,7 @@ Vérifier la configuration de l’URL de l’API afin que le Frontend puisse com
 ⸻
 
 # 📁 Organisation du projet
-
+´´´
 hosch_app/
 │
 ├── backend/
@@ -278,7 +278,7 @@ hosch_app/
 ├── documents.sql
 ├── .gitignore
 └── README.md
-
+´´´ 
 ⸻
 
 # 🎯 Objectifs du projet
